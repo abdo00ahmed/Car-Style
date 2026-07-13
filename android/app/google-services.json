@@ -1,0 +1,54 @@
+{
+  "project_info": {
+    "project_number": "558016820168",
+    "project_id": "motory-c41a2",
+    "storage_bucket": "motory-c41a2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:558016820168:android:08938c22a9894d663086fd",
+        "android_client_info": {
+          "package_name": "com.example.motory_project"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "558016820168-7uqchbufvjfq8uuekv50k875sba8bntb.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.motory_project",
+            "certificate_hash": "48c87dae5ec6b9548aca28dc10d79a2b3200e3cc"
+          }
+        },
+        {
+          "client_id": "558016820168-914ogagbbhshpr30f9fk5fqdmpjqf34a.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBpyLVZHcdLvfXEK-btqvTqun7r1reglnk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "558016820168-914ogagbbhshpr30f9fk5fqdmpjqf34a.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "558016820168-9ckrarti8l0i8p6ai685eeu3jqmdi8fl.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.motoryProject"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
