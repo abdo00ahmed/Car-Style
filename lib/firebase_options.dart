@@ -17,10 +17,7 @@ import 'package:flutter/foundation.dart'
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) {
-      throw UnsupportedError(
-        'DefaultFirebaseOptions have not been configured for web - '
-        'you can reconfigure this by running the FlutterFire CLI again.',
-      );
+      return web;
     }
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
@@ -28,15 +25,9 @@ class DefaultFirebaseOptions {
       case TargetPlatform.iOS:
         return ios;
       case TargetPlatform.macOS:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for macos - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
-        );
+        return macos;
       case TargetPlatform.windows:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for windows - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
-        );
+        return windows;
       case TargetPlatform.linux:
         throw UnsupportedError(
           'DefaultFirebaseOptions have not been configured for linux - '
@@ -56,13 +47,44 @@ class DefaultFirebaseOptions {
     projectId: 'motory-c41a2',
     storageBucket: 'motory-c41a2.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyC9By2Tt7XuzVPVo7lUDrZAAMRuumtgn_8',
     appId: '1:558016820168:ios:a902d56c8d4a908c3086fd',
     messagingSenderId: '558016820168',
     projectId: 'motory-c41a2',
     storageBucket: 'motory-c41a2.firebasestorage.app',
+    androidClientId: '558016820168-7uqchbufvjfq8uuekv50k875sba8bntb.apps.googleusercontent.com',
+    iosClientId: '558016820168-9ckrarti8l0i8p6ai685eeu3jqmdi8fl.apps.googleusercontent.com',
     iosBundleId: 'com.example.motoryProject',
+  );
+  static const FirebaseOptions web = FirebaseOptions(
+    apiKey: 'AIzaSyAXQ4umybLKaSTEcfWfyyqElAIVrBNclro',
+    appId: '1:558016820168:web:6a46a4df5c1fc2bd3086fd',
+    messagingSenderId: '558016820168',
+    projectId: 'motory-c41a2',
+    authDomain: 'motory-c41a2.firebaseapp.com',
+    storageBucket: 'motory-c41a2.firebasestorage.app',
+    measurementId: 'G-XD6THDNGZ8',
+  );
+
+  static const FirebaseOptions macos = FirebaseOptions(
+    apiKey: 'AIzaSyC9By2Tt7XuzVPVo7lUDrZAAMRuumtgn_8',
+    appId: '1:558016820168:ios:a902d56c8d4a908c3086fd',
+    messagingSenderId: '558016820168',
+    projectId: 'motory-c41a2',
+    storageBucket: 'motory-c41a2.firebasestorage.app',
+    androidClientId: '558016820168-7uqchbufvjfq8uuekv50k875sba8bntb.apps.googleusercontent.com',
+    iosClientId: '558016820168-9ckrarti8l0i8p6ai685eeu3jqmdi8fl.apps.googleusercontent.com',
+    iosBundleId: 'com.example.motoryProject',
+  );
+
+  static const FirebaseOptions windows = FirebaseOptions(
+    apiKey: 'AIzaSyAXQ4umybLKaSTEcfWfyyqElAIVrBNclro',
+    appId: '1:558016820168:web:43875920aa1d49803086fd',
+    messagingSenderId: '558016820168',
+    projectId: 'motory-c41a2',
+    authDomain: 'motory-c41a2.firebaseapp.com',
+    storageBucket: 'motory-c41a2.firebasestorage.app',
+    measurementId: 'G-F4QW1ZC91E',
   );
 }

@@ -6,6 +6,8 @@ import 'package:motory_project/features/feat_admin_screens/data/dto/service_dto.
 import 'package:motory_project/features/feat_admin_screens/domain/entity/service_entity.dart';
 import 'package:motory_project/features/feat_admin_screens/presentation/view_model/service_cubit.dart';
 import 'package:motory_project/features/feat_admin_screens/presentation/view_model/service_cubit_states.dart';
+import 'package:motory_project/features/feat_admin_screens/presentation/view/widget/service_management/service_card.dart';
+import 'package:motory_project/features/feat_admin_screens/presentation/view/widget/service_management/service_form_fields.dart';
 
 class ServiceManagementScreen extends StatefulWidget {
   const ServiceManagementScreen({super.key});
@@ -16,6 +18,14 @@ class ServiceManagementScreen extends StatefulWidget {
 }
 
 class _ServiceManagementScreenState extends State<ServiceManagementScreen> {
+  static const List<String> _vehicleTypes = [
+    'any',
+    'Sedan',
+    'SUV',
+    'Pickup',
+    'Motorcycle',
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -105,13 +115,23 @@ class _ServiceManagementScreenState extends State<ServiceManagementScreen> {
                       physics: const NeverScrollableScrollPhysics(),
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: context.isMobile ? 1 : 2,
-                        childAspectRatio: 0.85,
+                        childAspectRatio: context.isMobile ? 1.3 : 0.85,
                         crossAxisSpacing: context.paddingMedium,
                         mainAxisSpacing: context.paddingMedium,
                       ),
                       itemCount: services.length,
                       itemBuilder: (context, index) {
-                        return _buildServiceCard(context, services[index]);
+                        return ServiceCard(
+                          service: services[index],
+                          onEdit: () =>
+                              _showEditServiceDialog(context, services[index]),
+                          onDelete: () {
+                            context.read<ServiceCubit>().intend(
+                              event: DeleteServiceIntend(),
+                              id: services[index].id,
+                            );
+                          },
+                        );
                       },
                     ),
                   ),
@@ -121,190 +141,13 @@ class _ServiceManagementScreenState extends State<ServiceManagementScreen> {
     );
   }
 
-  Widget _buildServiceCard(BuildContext context, ServiceEntity service) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppThemeDark.itemColor,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppThemeDark.pink.withOpacity(0.18),
-          width: 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.06),
-            blurRadius: 12,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Image
-          Container(
-            height: 120,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(18),
-                topRight: Radius.circular(18),
-              ),
-              color: AppThemeDark.primaryColor,
-            ),
-            child: Stack(
-              children: [
-                Image.network(
-                  service.imageUrl,
-                  fit: BoxFit.cover,
-                  width: double.infinity,
-                  height: 120,
-                  errorBuilder: (_, __, ___) {
-                    return Container(
-                      color: AppThemeDark.primaryColor,
-                      child: Icon(
-                        Icons.image,
-                        color: AppThemeDark.itemColor,
-                        size: 40,
-                      ),
-                    );
-                  },
-                ),
-                // Status Badge
-                Positioned(
-                  top: 8,
-                  right: 8,
-                  child: Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: context.paddingSmall,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: service.isActive
-                          ? AppThemeDark.greenColor.withOpacity(0.16)
-                          : AppThemeDark.redColor.withOpacity(0.14),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: service.isActive
-                            ? AppThemeDark.greenColor.withOpacity(0.35)
-                            : AppThemeDark.redColor.withOpacity(0.35),
-                      ),
-                    ),
-                    child: Text(
-                      service.isActive ? 'Active' : 'Inactive',
-                      style: TextStyle(
-                        color: service.isActive
-                            ? AppThemeDark.greenColor
-                            : AppThemeDark.redColor,
-                        fontSize: context.fontSmall,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.all(context.paddingSmall),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Service Name
-                  Text(
-                    service.name,
-                    style: TextStyle(
-                      color: AppThemeDark.textColor,
-                      fontSize: context.fontMedium,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const Spacer(),
-                  // Price
-                  Text(
-                    '\$${service.price.toStringAsFixed(2)}',
-                    style: TextStyle(
-                      color: AppThemeDark.pink,
-                      fontSize: context.fontMedium,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  SizedBox(height: context.paddingSmall),
-                  // Action Buttons
-                  Row(
-                    children: [
-                      Expanded(
-                        child: SizedBox(
-                          height: 35,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppThemeDark.pink,
-                              padding: EdgeInsets.zero,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            onPressed: () {
-                              _showEditServiceDialog(context, service);
-                            },
-                            child: Text(
-                              'Edit',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: context.fontSmall,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: context.paddingSmall),
-                      Expanded(
-                        child: SizedBox(
-                          height: 35,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppThemeDark.redColor,
-                              padding: EdgeInsets.zero,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            onPressed: () {
-                              context.read<ServiceCubit>().intend(
-                                event: DeleteServiceIntend(),
-                                id: service.id,
-                              );
-                            },
-                            child: Text(
-                              'Delete',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: context.fontSmall,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   void _showAddServiceDialog(BuildContext context) {
     final nameController = TextEditingController();
     final priceController = TextEditingController();
     final imageController = TextEditingController();
     final descController = TextEditingController();
     bool isActive = true;
+    String vehicleType = 'any';
 
     showDialog(
       context: context,
@@ -328,51 +171,24 @@ class _ServiceManagementScreenState extends State<ServiceManagementScreen> {
                 ),
               ),
               content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildDialogTextField(
-                      context,
-                      'Service Name',
-                      nameController,
-                    ),
-                    SizedBox(height: context.paddingSmall),
-                    _buildDialogTextField(context, 'Price', priceController),
-                    SizedBox(height: context.paddingSmall),
-                    _buildDialogTextField(
-                      context,
-                      'Image URL',
-                      imageController,
-                    ),
-                    SizedBox(height: context.paddingSmall),
-                    _buildDialogTextField(
-                      context,
-                      'Description',
-                      descController,
-                    ),
-                    SizedBox(height: context.paddingMedium),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Status: ${isActive ? 'Active' : 'Inactive'}',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: context.fontSmall,
-                          ),
-                        ),
-                        Switch(
-                          value: isActive,
-                          onChanged: (value) {
-                            setState(() {
-                              isActive = value;
-                            });
-                          },
-                          activeColor: AppThemeDark.greenColor,
-                        ),
-                      ],
-                    ),
-                  ],
+                child: ServiceFormFields(
+                  nameController: nameController,
+                  priceController: priceController,
+                  imageController: imageController,
+                  descriptionController: descController,
+                  vehicleType: vehicleType,
+                  vehicleTypes: _vehicleTypes,
+                  onVehicleTypeChanged: (value) {
+                    if (value != null) {
+                      setState(() => vehicleType = value);
+                    }
+                  },
+                  isActive: isActive,
+                  onActiveChanged: (value) {
+                    setState(() {
+                      isActive = value;
+                    });
+                  },
                 ),
               ),
               actions: [
@@ -381,7 +197,7 @@ class _ServiceManagementScreenState extends State<ServiceManagementScreen> {
                   child: Text(
                     'Cancel',
                     style: TextStyle(
-                      color: Colors.grey,
+                      color: AppThemeDark.textColor.withOpacity(0.7),
                       fontSize: context.fontSmall,
                     ),
                   ),
@@ -395,9 +211,10 @@ class _ServiceManagementScreenState extends State<ServiceManagementScreen> {
                       id: '',
                       name: nameController.text,
                       price: double.tryParse(priceController.text) ?? 0.0,
-                      imageUrl: imageController.text,
+                      imageUrl: imageController.text.trim(),
                       isActive: isActive,
                       description: descController.text,
+                      vehicleType: vehicleType,
                     );
                     context.read<ServiceCubit>().intend(
                       event: AddServiceIntend(),
@@ -429,6 +246,10 @@ class _ServiceManagementScreenState extends State<ServiceManagementScreen> {
     final imageController = TextEditingController(text: service.imageUrl);
     final descController = TextEditingController(text: service.description);
     bool isActive = service.isActive;
+    String vehicleType = _vehicleTypes.firstWhere(
+      (type) => type.toLowerCase() == service.vehicleType.trim().toLowerCase(),
+      orElse: () => 'any',
+    );
 
     showDialog(
       context: context,
@@ -452,51 +273,24 @@ class _ServiceManagementScreenState extends State<ServiceManagementScreen> {
                 ),
               ),
               content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildDialogTextField(
-                      context,
-                      'Service Name',
-                      nameController,
-                    ),
-                    SizedBox(height: context.paddingSmall),
-                    _buildDialogTextField(context, 'Price', priceController),
-                    SizedBox(height: context.paddingSmall),
-                    _buildDialogTextField(
-                      context,
-                      'Image URL',
-                      imageController,
-                    ),
-                    SizedBox(height: context.paddingSmall),
-                    _buildDialogTextField(
-                      context,
-                      'Description',
-                      descController,
-                    ),
-                    SizedBox(height: context.paddingMedium),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Status: ${isActive ? 'Active' : 'Inactive'}',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: context.fontSmall,
-                          ),
-                        ),
-                        Switch(
-                          value: isActive,
-                          onChanged: (value) {
-                            setState(() {
-                              isActive = value;
-                            });
-                          },
-                          activeColor: AppThemeDark.greenColor,
-                        ),
-                      ],
-                    ),
-                  ],
+                child: ServiceFormFields(
+                  nameController: nameController,
+                  priceController: priceController,
+                  imageController: imageController,
+                  descriptionController: descController,
+                  vehicleType: vehicleType,
+                  vehicleTypes: _vehicleTypes,
+                  onVehicleTypeChanged: (value) {
+                    if (value != null) {
+                      setState(() => vehicleType = value);
+                    }
+                  },
+                  isActive: isActive,
+                  onActiveChanged: (value) {
+                    setState(() {
+                      isActive = value;
+                    });
+                  },
                 ),
               ),
               actions: [
@@ -505,7 +299,7 @@ class _ServiceManagementScreenState extends State<ServiceManagementScreen> {
                   child: Text(
                     'Cancel',
                     style: TextStyle(
-                      color: Colors.grey,
+                      color: AppThemeDark.textColor.withOpacity(0.7),
                       fontSize: context.fontSmall,
                     ),
                   ),
@@ -519,9 +313,10 @@ class _ServiceManagementScreenState extends State<ServiceManagementScreen> {
                       id: service.id,
                       name: nameController.text,
                       price: double.tryParse(priceController.text) ?? 0.0,
-                      imageUrl: imageController.text,
+                      imageUrl: imageController.text.trim(),
                       isActive: isActive,
                       description: descController.text,
+                      vehicleType: vehicleType,
                     );
                     context.read<ServiceCubit>().intend(
                       event: UpdateServiceIntend(),
@@ -543,41 +338,6 @@ class _ServiceManagementScreenState extends State<ServiceManagementScreen> {
           },
         );
       },
-    );
-  }
-
-  Widget _buildDialogTextField(
-    BuildContext context,
-    String label,
-    TextEditingController controller,
-  ) {
-    return TextField(
-      controller: controller,
-      style: TextStyle(
-        color: AppThemeDark.textColor,
-        fontSize: context.fontSmall,
-      ),
-      decoration: InputDecoration(
-        hintText: label,
-        hintStyle: TextStyle(
-          color: AppThemeDark.textColor,
-          fontSize: context.fontSmall,
-        ),
-        filled: true,
-        fillColor: AppThemeDark.itemColor,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: AppThemeDark.pink.withOpacity(0.18)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: AppThemeDark.pink.withOpacity(0.18)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: AppThemeDark.pink),
-        ),
-      ),
     );
   }
 }

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:motory_project/core/constant/app_theme.dart';
+import 'package:motory_project/core/constant/user_roles.dart';
+import 'package:motory_project/core/widgets/premium_confirmation_dialog.dart';
 import 'package:motory_project/core/theme/theme_cubit.dart';
 import 'package:motory_project/features/feat_authentication/presentation/view_model/login_cubit.dart';
 import 'package:motory_project/features/feat_authentication/presentation/view_model/login_cubit_states.dart';
@@ -176,7 +178,33 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           child: BlocConsumer<LoginCupit, LoginStates>(
                             listener: (context, state) async {
-                              if (state is LoginError) {
+                              if (state is LoginEmailVerificationRequired) {
+                                final goToVerification =
+                                    await showPremiumConfirmationDialog(
+                                      context: context,
+                                      title: 'Verify your email first',
+                                      message:
+                                          'The email address ${state.email} '
+                                          'has not been verified yet. Open the '
+                                          'verification link we sent you, then '
+                                          'return here. You can also resend '
+                                          'the link from the verification screen.',
+                                      confirmLabel: 'Verification screen',
+                                      cancelLabel: 'Cancel',
+                                      icon: Icons.mark_email_unread_outlined,
+                                      accentColor: AppThemeDark.pink,
+                                    );
+                                if (!context.mounted) return;
+                                if (goToVerification) {
+                                  Navigator.pushReplacementNamed(
+                                    context,
+                                    '/verify_email',
+                                    arguments: state.email,
+                                  );
+                                } else {
+                                  await context.read<LoginCupit>().logout();
+                                }
+                              } else if (state is LoginError) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(content: Text(state.message)),
                                 );
@@ -187,14 +215,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ),
                                 );
 
-                                String lastRoute = '/customer';
-                                if (state.data == 'Customer') {
-                                  lastRoute = '/customer';
-                                } else if (state.data == 'admin') {
-                                  lastRoute = '/admin';
-                                } else if (state.data == 'mechanic') {
-                                  lastRoute = '/tech';
-                                }
+                                final lastRoute = UserRoles.homeRouteFor(
+                                  state.data,
+                                );
 
                                 await FirebaseFirestoreDatabase.saveLastRoute(
                                   lastRoute,

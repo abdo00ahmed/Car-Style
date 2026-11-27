@@ -6,9 +6,14 @@ import 'package:motory_project/features/register_feature/domain/repository/regis
 class GetUserByRoleUseCase {
   final RegisterRepositoryAbst registerRepository;
   GetUserByRoleUseCase(this.registerRepository);
+
   Future<List<RegisterUserEntity>> call(String role) async {
     final user = await registerRepository.getUsersByRole(role);
     print("mechanics:${user}");
     return user;
+  }
+
+  Stream<List<RegisterUserEntity>> watch(String role) {
+    return registerRepository.watchUsersByRole(role);
   }
 }

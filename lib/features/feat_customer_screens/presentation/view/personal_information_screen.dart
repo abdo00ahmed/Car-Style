@@ -1,13 +1,22 @@
 import 'package:flutter/material.dart';
-import 'package:motory_project/core/constant/app_theme.dart';
-import 'package:motory_project/core/theme/theme_cubit.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:motory_project/core/constant/app_fonts.dart';
+import 'package:motory_project/core/constant/app_theme.dart';
+import 'package:motory_project/core/helpers/extensions.dart';
+import 'package:motory_project/core/localization/app_localizations.dart';
+import 'package:motory_project/core/localization/locale_cubit.dart';
+import 'package:motory_project/core/theme/theme_cubit.dart';
+import 'package:motory_project/core/widgets/premium_confirmation_dialog.dart';
 import 'package:motory_project/features/feat_authentication/presentation/view_model/login_cubit.dart';
 import 'package:motory_project/features/feat_authentication/presentation/view_model/login_cubit_states.dart';
+import 'package:motory_project/features/feat_customer_screens/presentation/view_model/order_cubit.dart';
+import 'package:motory_project/features/feat_customer_screens/presentation/view_model/order_cubit_states.dart';
+import 'package:motory_project/features/feat_customer_service_screens/presentation/model_view/tickets_cubit.dart';
+import 'package:motory_project/features/feat_customer_service_screens/presentation/model_view/tickets_cubit_states.dart';
+import 'package:motory_project/features/register_feature/presentation/view_model/register_cubit.dart';
+import 'package:motory_project/features/register_feature/presentation/view_model/register_cubit_states.dart';
 import 'package:motory_project/features/register_feature/data/firebase/register_firebase.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:motory_project/core/constant/app_fonts.dart';
-import 'package:motory_project/core/helpers/extensions.dart';
 
 class PersonalInformationScreen extends StatefulWidget {
   const PersonalInformationScreen({super.key});
@@ -18,13 +27,29 @@ class PersonalInformationScreen extends StatefulWidget {
 }
 
 class _PersonalInformationScreenState extends State<PersonalInformationScreen> {
-  String _selectedLanguage = 'en';
   // data populated from firestore
   String _userName = '';
   String _userEmail = '';
   String _userPhone = '';
   String _userRole = 'Customer';
-  int _ordersCount = 0;
+
+  Future<void> _confirmLogout() async {
+    final isArabic = context.isArabic;
+    final confirmed = await showPremiumConfirmationDialog(
+      context: context,
+      title: isArabic ? 'تأكيد تسجيل الخروج' : 'Confirm sign out',
+      message: isArabic
+          ? 'هل أنت متأكد من رغبتك في تسجيل الخروج من حسابك؟'
+          : 'Are you sure you want to sign out of your account?',
+      confirmLabel: isArabic ? 'تسجيل الخروج' : 'Sign out',
+      cancelLabel: isArabic ? 'إلغاء' : 'Cancel',
+      icon: Icons.logout_rounded,
+      accentColor: AppThemeDark.redColor,
+    );
+    if (!confirmed || !mounted) return;
+
+    context.read<LoginCupit>().logout();
+  }
 
   @override
   void initState() {
@@ -37,25 +62,51 @@ class _PersonalInformationScreenState extends State<PersonalInformationScreen> {
     if (user == null) return;
     try {
       final dto = await FirebaseFirestoreDatabase.getUserById(user.uid);
+
       setState(() {
         _userName = dto.userName ?? '';
         _userEmail = dto.email ?? '';
         _userPhone = dto.phone ?? '';
         _userRole = dto.role ?? 'Customer';
       });
+      _loadRoleStats();
     } catch (e) {
       // ignore errors for now
     }
   }
 
+  void _loadRoleStats() {
+    switch (_userRole.toLowerCase()) {
+      case 'customer_service':
+      case 'agent':
+        context.read<TicketsCubit>().intend(event: GetTicketsByAgentIntent());
+        break;
+      case 'mechanic':
+        context.read<OrderCubit>().intend(
+          event: GetOrdersByMechanicianIntend(),
+        );
+        break;
+      case 'roadside_worker':
+        break;
+      case 'admin':
+        context.read<RegisterCubit>().intend(GetAllUserIntend());
+        context.read<OrderCubit>().intend(event: GetAllOrdersIntend());
+        context.read<TicketsCubit>().intend(event: GetAllTicketsIntent());
+        break;
+      default:
+        context.read<OrderCubit>().intend(event: GetOrdersByCustomerIntend());
+    }
+  }
+
   void _showLanguageSheet() {
+    final currentCode = context.read<LocaleCubit>().state.languageCode;
     showModalBottomSheet(
       context: context,
-      backgroundColor: AppThemeDark.secondaryColor,
+      backgroundColor: AppThemeDark.primaryColor,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (context) {
+      builder: (sheetContext) {
         return SafeArea(
           child: Padding(
             padding: EdgeInsets.symmetric(vertical: context.calcHeight(20)),
@@ -71,10 +122,25 @@ class _PersonalInformationScreenState extends State<PersonalInformationScreen> {
                   ),
                 ),
                 SizedBox(height: context.calcHeight(20)),
-                Text('Choose Language', style: AppFonts.sectionTitle(context)),
+                Text(
+                  context.tr('choose_language'),
+                  style: AppFonts.sectionTitle(context),
+                ),
                 SizedBox(height: context.calcHeight(10)),
-                _languageOption('English', 'en', '🇬🇧'),
-                _languageOption('العربية', 'ar', '🇪🇬'),
+                _languageOption(
+                  sheetContext,
+                  'English',
+                  'en',
+                  '🇬🇧',
+                  currentCode == 'en',
+                ),
+                _languageOption(
+                  sheetContext,
+                  'العربية',
+                  'ar',
+                  '🇪🇬',
+                  currentCode == 'ar',
+                ),
                 SizedBox(height: context.calcHeight(10)),
               ],
             ),
@@ -84,12 +150,17 @@ class _PersonalInformationScreenState extends State<PersonalInformationScreen> {
     );
   }
 
-  Widget _languageOption(String title, String code, String flag) {
-    final isSelected = _selectedLanguage == code;
+  Widget _languageOption(
+    BuildContext sheetContext,
+    String title,
+    String code,
+    String flag,
+    bool isSelected,
+  ) {
     return InkWell(
       onTap: () {
-        setState(() => _selectedLanguage = code);
-        Navigator.pop(context);
+        context.read<LocaleCubit>().changeLanguage(code);
+        Navigator.pop(sheetContext);
       },
       child: Container(
         margin: EdgeInsets.symmetric(
@@ -145,14 +216,12 @@ class _PersonalInformationScreenState extends State<PersonalInformationScreen> {
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
+            automaticallyImplyLeading: false,
+
             backgroundColor: AppThemeDark.primaryColor,
             elevation: 0,
             pinned: true,
             expandedHeight: context.calcHeight(230),
-            leading: IconButton(
-              icon: const Icon(Icons.arrow_back_ios_new, size: 18),
-              onPressed: () => Navigator.pop(context),
-            ),
             flexibleSpace: FlexibleSpaceBar(
               background: _buildProfileHeader(context),
             ),
@@ -164,29 +233,30 @@ class _PersonalInformationScreenState extends State<PersonalInformationScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(height: context.calcHeight(24)),
-                  _buildStatsRow(context),
+                  if (_userRole.toLowerCase() != 'roadside_worker')
+                    _buildStatsRow(context),
                   SizedBox(height: context.calcHeight(28)),
-                  _buildSectionTitle(context, 'Account Information'),
+                  _buildSectionTitle(context, context.tr('account_info')),
                   SizedBox(height: context.calcHeight(12)),
                   _buildInfoCard(context, [
                     _InfoItemData(
                       icon: Icons.person_outline_rounded,
-                      label: 'Full Name',
-                      value: _userName,
+                      label: context.tr('full_name'),
+                      value: _userName.isNotEmpty ? _userName : 'User',
                     ),
                     _InfoItemData(
                       icon: Icons.email_outlined,
-                      label: 'Email Address',
-                      value: _userEmail,
+                      label: context.tr('email_address'),
+                      value: _userEmail.isNotEmpty ? _userEmail : 'Email',
                     ),
                     _InfoItemData(
                       icon: Icons.phone_outlined,
-                      label: 'Phone Number',
-                      value: _userPhone,
+                      label: context.tr('phone_number'),
+                      value: _userPhone.isNotEmpty ? _userPhone : 'Phone',
                     ),
                   ]),
                   SizedBox(height: context.calcHeight(28)),
-                  _buildSectionTitle(context, 'Settings'),
+                  _buildSectionTitle(context, context.tr('settings')),
                   SizedBox(height: context.calcHeight(12)),
                   _buildSettingsCard(context),
                   SizedBox(height: context.calcHeight(28)),
@@ -273,7 +343,9 @@ class _PersonalInformationScreenState extends State<PersonalInformationScreen> {
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(
-                _userRole,
+                _userRole.toLowerCase() == 'roadside_worker'
+                    ? 'Roadside Worker'
+                    : _userRole,
                 style: AppFonts.captionText(context).copyWith(
                   color: AppThemeDark.pink,
                   fontWeight: FontWeight.bold,
@@ -298,49 +370,156 @@ class _PersonalInformationScreenState extends State<PersonalInformationScreen> {
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          _statItem(
-            context,
-            Icons.receipt_long_outlined,
-            '$_ordersCount',
-            'Orders',
-          ),
-          _statDivider(context),
-          _statItem(context, Icons.star_outline_rounded, '4.9', 'Rating'),
-          _statDivider(context),
-          _statItem(context, Icons.verified_outlined, 'Active', 'Status'),
-        ],
+        children: _buildRoleStats(context),
       ),
     );
   }
 
-  Widget _statDivider(BuildContext context) {
-    return Container(
-      width: 1,
-      height: context.calcHeight(36),
-      color: AppThemeDark.textColor.withOpacity(0.3),
-    );
+  List<Widget> _buildRoleStats(BuildContext context) {
+    switch (_userRole.toLowerCase()) {
+      case 'customer_service':
+      case 'agent':
+        return [
+          _statItem(
+            context,
+            Icons.support_agent_rounded,
+            'assigned tickets',
+            _agentTicketCount(context),
+          ),
+        ];
+      case 'mechanic':
+        return [
+          _statItem(
+            context,
+            Icons.build_circle_outlined,
+            'assigned orders',
+            _mechanicOrderCount(context),
+          ),
+        ];
+      case 'admin':
+        return [
+          _statItem(
+            context,
+            Icons.people_outline,
+            'users',
+            _adminUserCount(context),
+          ),
+          _statItem(
+            context,
+            Icons.receipt_long_outlined,
+            'orders',
+            _adminOrderCount(context),
+          ),
+          _statItem(
+            context,
+            Icons.support_outlined,
+            'tickets',
+            _adminTicketCount(context),
+          ),
+        ];
+      default:
+        return [
+          _statItem(
+            context,
+            Icons.receipt_long_outlined,
+            'orders',
+            _customerOrderCount(context),
+          ),
+        ];
+    }
   }
 
   Widget _statItem(
     BuildContext context,
     IconData icon,
-    String value,
     String label,
+    Widget count,
   ) {
     return Column(
       children: [
         Icon(icon, color: AppThemeDark.pink, size: context.calcWidth(22)),
         SizedBox(height: context.calcHeight(6)),
-        Text(value, style: AppFonts.cardTitle(context)),
+        count,
         SizedBox(height: context.calcHeight(2)),
         Text(
           label,
           style: AppFonts.captionText(
             context,
-          ).copyWith(color: AppThemeDark.itemColor),
+          ).copyWith(color: AppThemeDark.textColor),
         ),
       ],
+    );
+  }
+
+  Widget _customerOrderCount(BuildContext context) {
+    return BlocBuilder<OrderCubit, OrderCubitStates>(
+      builder: (context, state) => Text(
+        state is GetOrdersByCustomerSuccessState
+            ? '${state.orders.length}'
+            : '0',
+        style: AppFonts.cardTitle(
+          context,
+        ).copyWith(color: AppThemeDark.textColor),
+      ),
+    );
+  }
+
+  Widget _mechanicOrderCount(BuildContext context) {
+    return BlocBuilder<OrderCubit, OrderCubitStates>(
+      builder: (context, state) => Text(
+        state is GetOrdersByMechanicianSuccessState
+            ? '${state.orders.length}'
+            : '0',
+        style: AppFonts.cardTitle(
+          context,
+        ).copyWith(color: AppThemeDark.textColor),
+      ),
+    );
+  }
+
+  Widget _agentTicketCount(BuildContext context) {
+    return BlocBuilder<TicketsCubit, TicketsState>(
+      builder: (context, state) => Text(
+        state is GetTicketsByAgentSuccessState
+            ? '${state.tickets.length}'
+            : '0',
+        style: AppFonts.cardTitle(
+          context,
+        ).copyWith(color: AppThemeDark.textColor),
+      ),
+    );
+  }
+
+  Widget _adminUserCount(BuildContext context) {
+    return BlocBuilder<RegisterCubit, RegisterCubitStates>(
+      builder: (context, state) => Text(
+        state is GetAllUsersSuccess ? '${state.data?.length ?? 0}' : '0',
+        style: AppFonts.cardTitle(
+          context,
+        ).copyWith(color: AppThemeDark.textColor),
+      ),
+    );
+  }
+
+  Widget _adminOrderCount(BuildContext context) {
+    return BlocBuilder<OrderCubit, OrderCubitStates>(
+      builder: (context, state) => Text(
+        state is GetAllOrdersSuccessState ? '${state.orders.length}' : '0',
+        style: AppFonts.cardTitle(
+          context,
+        ).copyWith(color: AppThemeDark.textColor),
+      ),
+    );
+  }
+
+  Widget _adminTicketCount(BuildContext context) {
+    return BlocBuilder<TicketsCubit, TicketsState>(
+      builder: (context, state) => Text(
+        state is GetAllTicketsSuccessState ? '${state.tickets.length}' : '0',
+        style: AppFonts.cardTitle(
+          context,
+        ).copyWith(color: AppThemeDark.textColor),
+      ),
     );
   }
 
@@ -387,7 +566,7 @@ class _PersonalInformationScreenState extends State<PersonalInformationScreen> {
                             item.label,
                             style: AppFonts.captionText(
                               context,
-                            ).copyWith(color: AppThemeDark.itemColor),
+                            ).copyWith(color: AppThemeDark.textColor),
                           ),
                           SizedBox(height: context.calcHeight(3)),
                           Text(item.value, style: AppFonts.bodyText(context)),
@@ -445,13 +624,21 @@ class _PersonalInformationScreenState extends State<PersonalInformationScreen> {
             indent: context.calcWidth(56),
             endIndent: context.calcWidth(16),
           ),
-          _settingsTile(
-            context,
-            icon: Icons.language_rounded,
-            title: 'Language',
-            subtitle: _selectedLanguage == 'en' ? 'English' : 'العربية',
-            trailing: Icon(Icons.chevron_right, color: AppThemeDark.itemColor),
-            onTap: _showLanguageSheet,
+          BlocBuilder<LocaleCubit, Locale>(
+            builder: (context, locale) {
+              final isAr = locale.languageCode == 'ar';
+              return _settingsTile(
+                context,
+                icon: Icons.language_rounded,
+                title: context.tr('language'),
+                subtitle: isAr ? 'العربية' : 'English',
+                trailing: Icon(
+                  Icons.chevron_right,
+                  color: AppThemeDark.textColor.withOpacity(0.4),
+                ),
+                onTap: _showLanguageSheet,
+              );
+            },
           ),
           Divider(
             color: AppThemeDark.primaryColor,
@@ -462,9 +649,12 @@ class _PersonalInformationScreenState extends State<PersonalInformationScreen> {
           _settingsTile(
             context,
             icon: Icons.notifications_none_rounded,
-            title: 'Notifications',
-            subtitle: 'Manage alerts',
-            trailing: Icon(Icons.chevron_right, color: AppThemeDark.itemColor),
+            title: context.tr('notifications'),
+            subtitle: context.tr('manage_alerts'),
+            trailing: Icon(
+              Icons.chevron_right,
+              color: AppThemeDark.textColor.withOpacity(0.4),
+            ),
             onTap: () {},
           ),
           Divider(
@@ -476,9 +666,12 @@ class _PersonalInformationScreenState extends State<PersonalInformationScreen> {
           _settingsTile(
             context,
             icon: Icons.lock_outline_rounded,
-            title: 'Privacy & Security',
-            subtitle: 'Password, permissions',
-            trailing: Icon(Icons.chevron_right, color: AppThemeDark.itemColor),
+            title: context.tr('privacy_security'),
+            subtitle: context.tr('password_permissions'),
+            trailing: Icon(
+              Icons.chevron_right,
+              color: AppThemeDark.textColor.withOpacity(0.4),
+            ),
             onTap: () {},
           ),
         ],
@@ -523,7 +716,7 @@ class _PersonalInformationScreenState extends State<PersonalInformationScreen> {
                     subtitle,
                     style: AppFonts.captionText(
                       context,
-                    ).copyWith(color: AppThemeDark.itemColor),
+                    ).copyWith(color: AppThemeDark.textColor),
                   ),
                 ],
               ),
@@ -555,9 +748,7 @@ class _PersonalInformationScreenState extends State<PersonalInformationScreen> {
         builder: (context, state) {
           final isLoading = state is LoginLoading;
           return OutlinedButton.icon(
-            onPressed: isLoading
-                ? null
-                : () => context.read<LoginCupit>().logout(),
+            onPressed: isLoading ? null : _confirmLogout,
             icon: isLoading
                 ? SizedBox(
                     width: 18,

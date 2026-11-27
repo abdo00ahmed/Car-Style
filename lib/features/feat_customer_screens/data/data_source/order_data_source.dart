@@ -1,6 +1,8 @@
 import 'package:injectable/injectable.dart';
+import 'package:motory_project/features/feat_customer_screens/data/api/create_order_api.dart';
 import 'package:motory_project/features/feat_customer_screens/data/order_dto/order_dto.dart';
 import 'package:motory_project/features/feat_customer_screens/data/order_firestore/order_firestore.dart';
+import 'package:motory_project/features/feat_add_to_cart/data/network/create_order_network.dart';
 import 'package:motory_project/features/feat_customer_screens/data/order_network/order_network.dart';
 import 'package:motory_project/features/feat_customer_screens/domain/Entity/order_entity.dart';
 import 'package:motory_project/features/feat_customer_screens/domain/data_source/order_data_source_abst.dart';
@@ -8,14 +10,15 @@ import 'package:motory_project/features/feat_customer_screens/domain/data_source
 @Injectable(as: OrderDataSourceAbst)
 class OrderDataSource implements OrderDataSourceAbst {
   OrderFirestore orderFirestore;
-  OrderDataSource({required this.orderFirestore});
+  CreateOrderApi createOrderApi;
+  OrderDataSource({required this.orderFirestore, required this.createOrderApi});
 
   @override
   Future<OrderNetworkResult<OrderEntity>> addOrder(OrderDTO orderDTO) async {
-    final result = await orderFirestore.addOrder(orderDTO);
-    if (result is OrderSuccess<OrderDTO>) {
+    final result = await createOrderApi.createOrder(orderDTO: orderDTO);
+    if (result is CreateOrderSuccess<OrderDTO>) {
       return OrderSuccess<OrderEntity>(result.data.toEntity());
-    } else if (result is OrderError<OrderDTO>) {
+    } else if (result is CreateOrderError<OrderDTO>) {
       throw Exception(result.message);
     } else {
       return OrderError<OrderEntity>('Unknown error occurred');

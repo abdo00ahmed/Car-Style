@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter/foundation.dart';
 import 'package:injectable/injectable.dart';
 
 @lazySingleton
@@ -55,9 +56,14 @@ class CloudMessaging {
   }
 
   Future<void> getAndSaveToken() async {
-    String? token = await messaging
-        .getToken(); //  get token from firebase messaging
-    await saveTokentoFirebase(token);
+    try {
+      final token = await messaging.getToken();
+      await saveTokentoFirebase(token);
+    } on FirebaseException catch (error) {
+      debugPrint('FCM token unavailable: ${error.message ?? error.code}');
+    } catch (error) {
+      debugPrint('FCM token unavailable: $error');
+    }
   }
 
   Future<void> saveTokentoFirebase(String? token) async {
@@ -76,18 +82,27 @@ class CloudMessaging {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
-    final userDoc = FirebaseFirestore.instance.collection('users').doc(user.uid);
-    await userDoc.set(
-      {'fcmToken': FieldValue.delete()},
-      SetOptions(merge: true),
-    );
+    final userDoc = FirebaseFirestore.instance
+        .collection('users')
+        .doc(user.uid);
+    await userDoc.set({
+      'fcmToken': FieldValue.delete(),
+    }, SetOptions(merge: true));
 
     await messaging.deleteToken();
   }
 
   Future<void> listenToTokenRefresh() async {
     messaging.onTokenRefresh.listen((newToken) async {
-      await saveTokentoFirebase(newToken);
+      try {
+        await saveTokentoFirebase(newToken);
+      } on FirebaseException catch (error) {
+        debugPrint(
+          'FCM token refresh unavailable: ${error.message ?? error.code}',
+        );
+      } catch (error) {
+        debugPrint('FCM token refresh unavailable: $error');
+      }
     });
   }
 

@@ -7,8 +7,7 @@ import 'package:motory_project/features/feat_notification/data/feature_notificat
 
 @injectable
 class SendNotificationRequestApi {
-  static const String _baseUrl =
-      'https://car-style-notification-server-production.up.railway.app';
+  static const String _baseUrl = 'https://firebase-admin-ntf.runasp.net/';
   static const String _sendNotificationEndpoint = '/send-notification';
   Future<NotificationResult> sendNotification({
     required String fcmToken,
@@ -85,6 +84,61 @@ class SendNotificationRequestApi {
       }
     }
 
+    if (userId != null && userId.isNotEmpty) {
+      final query = await FirebaseFirestore.instance
+          .collection('users')
+          .where('userName', isEqualTo: userId)
+          .limit(1)
+          .get();
+      if (query.docs.isNotEmpty) {
+        return query.docs.first.data()['fcmToken'] as String?;
+      }
+    }
+
     return null;
+  }
+
+  Future<void> sendToUsersByRole({
+    required String role,
+    required String title,
+    required String body,
+    Map<String, dynamic>? data,
+  }) async {
+    final users = await FirebaseFirestore.instance
+        .collection('users')
+        .where('role', isEqualTo: role)
+        .get();
+    final tokens = users.docs
+        .map((doc) => doc.data()['fcmToken'] as String?)
+        .whereType<String>()
+        .where((token) => token.isNotEmpty)
+        .toSet();
+
+    for (final token in tokens) {
+      await sendNotification(
+        fcmToken: token,
+        title: title,
+        body: body,
+        data: data,
+      );
+    }
+  }
+
+  Future<void> sendToUser({
+    required String userId,
+    required String title,
+    required String body,
+    Map<String, dynamic>? data,
+  }) async {
+    if (userId.isEmpty) return;
+    final token = await getFcmTokenFromFirebase(userId);
+    if (token == null || token.isEmpty) return;
+
+    await sendNotification(
+      fcmToken: token,
+      title: title,
+      body: body,
+      data: data,
+    );
   }
 }

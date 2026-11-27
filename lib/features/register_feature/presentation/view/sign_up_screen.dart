@@ -210,7 +210,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                     );
                                     Navigator.pushReplacementNamed(
                                       context,
-                                      '/login',
+                                      '/verify_email',
+                                      arguments: _emailController.text.trim(),
                                     );
                                   } else if (state is RegisterCubitError) {
                                     ScaffoldMessenger.of(context).showSnackBar(

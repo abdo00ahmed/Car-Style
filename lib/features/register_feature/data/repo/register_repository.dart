@@ -29,8 +29,38 @@ class RegisterRepository implements RegisterRepositoryAbst {
   }
 
   @override
+  Stream<List<RegisterUserEntity>> watchAllUsers() {
+    return _dataSource.watchAllUsers();
+  }
+
+  @override
+  Stream<List<RegisterUserEntity>> watchUsersByRole(String role) {
+    return _dataSource.watchUsersByRole(role);
+  }
+
+  @override
   Future<RegisterUserEntity> updateUserRole(String id, String newRole) async {
     final result = await _dataSource.updateUserRole(id, newRole);
     return result;
+  }
+
+  @override
+  Future<RegisterUserEntity> updateUserBan(String id, String banReason) async {
+    return _dataSource.updateUserBan(id, banReason);
+  }
+
+  @override
+  Future<RegisterUserEntity> deleteUser(String id) async {
+    return _dataSource.deleteUser(id);
+  }
+
+  @override
+  Future<bool> confirmUserEmail() {
+    return _dataSource.confirmUserEmail();
+  }
+
+  @override
+  Future<bool> sendUserEmail() {
+    return _dataSource.sendUserEmail();
   }
 }

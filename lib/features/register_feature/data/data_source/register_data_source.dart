@@ -50,6 +50,20 @@ class RegisterDataSource implements RegisterDataSourceAbst {
   }
 
   @override
+  Stream<List<RegisterUserEntity>> watchAllUsers() {
+    return _firebaseFirestoreDatabase.watchAllUsers().map(
+      (docs) => docs.map((dto) => dto.toEntity()).toList(),
+    );
+  }
+
+  @override
+  Stream<List<RegisterUserEntity>> watchUsersByRole(String role) {
+    return _firebaseFirestoreDatabase
+        .watchUsersByRole(role)
+        .map((docs) => docs.map((dto) => dto.toEntity()).toList());
+  }
+
+  @override
   Future<RegisterUserEntity> updateUserRole(String id, String newRole) async {
     final result = await _firebaseFirestoreDatabase.updateUserRole(id, newRole);
     if (result is RegisterSucces<RegisterUserDTO>) {
@@ -57,6 +71,59 @@ class RegisterDataSource implements RegisterDataSourceAbst {
       return user.toEntity();
     } else if (result is RegisterError<RegisterUserDTO>) {
       throw Exception("An unexpected error occurred");
+    } else {
+      throw Exception("An unexpected error occurred");
+    }
+  }
+
+  @override
+  Future<RegisterUserEntity> updateUserBan(String id, String banReason) async {
+    final result = await _firebaseFirestoreDatabase.updateUserBan(
+      id,
+      banReason,
+    );
+    if (result is RegisterSucces<RegisterUserDTO>) {
+      return result.data!.toEntity();
+    }
+    throw Exception(
+      result is RegisterError<RegisterUserDTO>
+          ? result.message
+          : 'An unexpected error occurred',
+    );
+  }
+
+  @override
+  Future<RegisterUserEntity> deleteUser(String id) async {
+    final result = await _firebaseFirestoreDatabase.deleteUser(id);
+    if (result is RegisterSucces<RegisterUserDTO>) {
+      return result.data!.toEntity();
+    }
+    throw Exception(
+      result is RegisterError<RegisterUserDTO>
+          ? result.message
+          : 'An unexpected error occurred',
+    );
+  }
+
+  @override
+  Future<bool> confirmUserEmail() async {
+    final result = await _firebaseFirestoreDatabase.confirmUserEmail();
+    if (result is RegisterSucces<bool>) {
+      return true;
+    } else if (result is RegisterError<bool>) {
+      throw Exception(result.message);
+    } else {
+      throw Exception("An unexpected error occurred");
+    }
+  }
+
+  @override
+  Future<bool> sendUserEmail() async {
+    final result = await _firebaseFirestoreDatabase.sendUserEmail();
+    if (result is RegisterSucces<bool>) {
+      return true;
+    } else if (result is RegisterError<bool>) {
+      throw Exception(result.message);
     } else {
       throw Exception("An unexpected error occurred");
     }

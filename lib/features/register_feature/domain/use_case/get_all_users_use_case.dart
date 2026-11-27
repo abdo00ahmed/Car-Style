@@ -6,8 +6,13 @@ import 'package:motory_project/features/register_feature/domain/repository/regis
 class GetAllUsersUseCase {
   final RegisterRepositoryAbst registerRepository;
   GetAllUsersUseCase(this.registerRepository);
+
   Future<List<RegisterUserEntity>> call() async {
     final user = await registerRepository.getAllUsers();
     return user;
+  }
+
+  Stream<List<RegisterUserEntity>> watch() {
+    return registerRepository.watchAllUsers();
   }
 }

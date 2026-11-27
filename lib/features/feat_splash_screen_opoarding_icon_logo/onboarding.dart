@@ -74,7 +74,7 @@ class _OnboardingState extends State<Onboarding> {
                 controller: controller,
                 count: data.length,
                 effect: ExpandingDotsEffect(
-                  activeDotColor: Colors.blueAccent,
+                  activeDotColor: AppThemeDark.focusAndButtonColor,
                   dotColor: AppThemeDark.textColor,
                   dotHeight: context.calcHeight(10),
                   dotWidth: context.calcWidth(10),

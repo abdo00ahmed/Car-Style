@@ -8,7 +8,9 @@ class RegisterUserDTO {
   String? password;
   String? id;
   String? fcmToken;
-
+  String? banReason;
+  bool? isBaned;
+  bool? isVerified;
   String? role = "customer";
   RegisterUserDTO({
     this.email,
@@ -17,6 +19,9 @@ class RegisterUserDTO {
     this.userName,
     this.phone,
     this.fcmToken,
+    this.banReason = '',
+    this.isBaned = false,
+    this.isVerified = false,
     this.role = "customer",
   });
   RegisterUserDTO.fromJson(Map<String, dynamic> json)
@@ -27,6 +32,9 @@ class RegisterUserDTO {
         password: json['password'],
         userName: json['userName'],
         fcmToken: json['fcmToken'],
+        banReason: json['banReason'] ?? '',
+        isBaned: json['isBaned'] ?? false,
+        isVerified: json['isVerified'] ?? false,
         role: json['role'],
       );
   Map<String, dynamic> toJson() {
@@ -37,6 +45,9 @@ class RegisterUserDTO {
       "password": password,
       "phone": phone,
       "fcmToken": fcmToken,
+      "banReason": banReason,
+      "isBaned": isBaned,
+      "isVerified": isVerified,
       "role": role,
     };
   }
@@ -48,6 +59,9 @@ class RegisterUserDTO {
     String? phone,
     String? password,
     String? fcmToken,
+    String? banReason,
+    bool? isBaned,
+    bool? isVerified,
     bool? isPro,
     bool? isElite,
     bool? isNormal,
@@ -62,6 +76,9 @@ class RegisterUserDTO {
       phone: phone ?? this.phone,
       password: password ?? this.password,
       fcmToken: fcmToken ?? this.fcmToken,
+      banReason: banReason ?? this.banReason,
+      isBaned: isBaned ?? this.isBaned,
+      isVerified: isVerified ?? this.isVerified,
       role: role ?? this.role,
     );
   }
@@ -74,6 +91,9 @@ class RegisterUserDTO {
       userName: userName ?? "",
       phone: phone ?? "",
       fcmToken: fcmToken ?? "",
+      banReason: banReason ?? "",
+      isBaned: isBaned ?? false,
+      isVerified: isVerified ?? false,
       role: role ?? "customer",
     );
   }

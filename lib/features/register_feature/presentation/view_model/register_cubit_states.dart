@@ -16,6 +16,12 @@ class UpdateRoleSuccess extends RegisterCubitStates {
   RegisterUserEntity? data;
 }
 
+class UserActionSuccess extends RegisterCubitStates {
+  final String message;
+
+  UserActionSuccess(this.message);
+}
+
 class GetAllUsersSuccess extends RegisterCubitStates {
   GetAllUsersSuccess({this.data});
   List<RegisterUserEntity>? data;

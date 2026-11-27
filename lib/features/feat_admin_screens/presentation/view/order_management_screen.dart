@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:motory_project/core/constant/app_theme.dart';
-import 'package:motory_project/core/extension/responsive_extension.dart';
+import 'package:motory_project/core/localization/app_localizations.dart';
+import 'package:motory_project/core/widgets/premium_confirmation_dialog.dart';
+import 'package:motory_project/features/feat_admin_screens/data/api/admin_refund_decision_api.dart';
+import 'package:motory_project/features/feat_admin_screens/presentation/view/widget/order_management/order_management_filters.dart';
+import 'package:motory_project/features/feat_admin_screens/presentation/view/widget/order_management/order_management_summary.dart';
+import 'package:motory_project/features/feat_admin_screens/presentation/view/widget/order_management/order_transaction_details_sheet.dart';
+import 'package:motory_project/features/feat_admin_screens/presentation/view/widget/order_management/order_transactions_list.dart';
 import 'package:motory_project/features/feat_customer_screens/domain/Entity/order_entity.dart';
 import 'package:motory_project/features/feat_customer_screens/presentation/view_model/order_cubit.dart';
 import 'package:motory_project/features/feat_customer_screens/presentation/view_model/order_cubit_states.dart';
-import 'package:motory_project/features/register_feature/domain/Entity/register_user_entity.dart';
-import 'package:motory_project/features/register_feature/presentation/view_model/register_cubit.dart';
-import 'package:motory_project/features/register_feature/presentation/view_model/register_cubit_states.dart';
 
 class OrderManagementScreen extends StatefulWidget {
   const OrderManagementScreen({super.key});
@@ -17,471 +20,287 @@ class OrderManagementScreen extends StatefulWidget {
 }
 
 class _OrderManagementScreenState extends State<OrderManagementScreen> {
-  String selectedStatus = 'All';
-  List<OrderEntity> allOrders = [];
-
-  final List<String> statusFilter = [
+  static const _filterOptions = [
     'All',
     'pending',
     'in_progress',
     'completed',
+    'Paid',
+    'Cash',
+    'refund_requests',
   ];
 
-  List<RegisterUserEntity> technicians = [];
+  String _selectedFilter = 'All';
+  String _searchQuery = '';
+  List<OrderEntity> _allOrders = [];
+  String? _processingRefundOrderId;
+  String? _processingRefundAction;
+  final AdminRefundDecisionApi _refundDecisionApi = AdminRefundDecisionApi();
 
   @override
   void initState() {
     super.initState();
-    Future.microtask(() {
-      context.read<OrderCubit>().intend(event: GetAllOrdersIntend());
+    _loadOrders();
+  }
+
+  void _loadOrders() {
+    context.read<OrderCubit>().intend(event: GetAllOrdersIntend());
+  }
+
+  List<OrderEntity> get _filteredOrders {
+    final query = _searchQuery.toLowerCase();
+    final matchingOrders = _allOrders.where((order) {
+      final matchesSearch =
+          query.isEmpty ||
+          order.id.toLowerCase().contains(query) ||
+          order.transactionId.toLowerCase().contains(query) ||
+          order.customer.toLowerCase().contains(query) ||
+          order.type.toLowerCase().contains(query) ||
+          order.phone.toLowerCase().contains(query);
+      if (!matchesSearch) return false;
+
+      switch (_selectedFilter) {
+        case 'All':
+          return true;
+        case 'Paid':
+          return _isPaid(order);
+        case 'Cash':
+          return order.paymentMethod.toLowerCase().contains('cash') ||
+              order.paymentStatus.toLowerCase().contains('cash');
+        case 'refund_requests':
+          return order.isRefundRequestPending;
+        default:
+          return order.status == _selectedFilter;
+      }
     });
+
+    return matchingOrders.toList();
   }
 
-  List<OrderEntity> getFilteredOrders() {
-    if (selectedStatus == 'All') return allOrders;
-    if (selectedStatus == 'pending') {
-      return allOrders.where((o) => o.status == selectedStatus).toList();
-    }
-    if (selectedStatus == 'in_progress') {
-      return allOrders.where((o) => o.status == selectedStatus).toList();
-    }
-    if (selectedStatus == 'completed') {
-      return allOrders.where((o) => o.status == selectedStatus).toList();
-    }
-    return allOrders.where((o) => o.status == selectedStatus).toList();
+  double get _totalRevenue =>
+      _allOrders.fold(0, (total, order) => total + order.totalAmount);
+
+  double get _paidRevenue => _allOrders
+      .where(_isPaid)
+      .fold(0, (total, order) => total + order.totalAmount);
+
+  bool _isPaid(OrderEntity order) {
+    final paymentStatus = order.paymentStatus.toLowerCase();
+    return paymentStatus.contains('paid') && !paymentStatus.contains('pending');
   }
 
-  Color getStatusColor(String status) {
-    switch (status) {
-      case 'pending':
-        return const Color(0xFFFFA500);
-      case 'in_progress':
-        return AppThemeDark.focusAndButtonColor;
+  Color _getStatusColor(String status) {
+    switch (status.toLowerCase()) {
       case 'completed':
         return AppThemeDark.greenColor;
+      case 'in_progress':
+        return AppThemeDark.focusAndButtonColor;
+      case 'pending':
+        return const Color(0xFFFFA500);
       default:
         return Colors.grey;
     }
   }
 
-  String getStatusLabel(String status) {
-    switch (status) {
-      case 'pending':
-        return 'Pending';
-      case 'in_progress':
-        return 'In Progress';
-      case 'completed':
-        return 'Completed';
-      default:
-        return status;
+  Color _getPaymentStatusColor(String status) {
+    final normalizedStatus = status.toLowerCase();
+    if (normalizedStatus.contains('paid') &&
+        !normalizedStatus.contains('pending')) {
+      return AppThemeDark.greenColor;
     }
+    return const Color(0xFFFFA500);
   }
 
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<OrderCubit, OrderCubitStates>(
-      listener: (context, state) {
-        // لما يتعين Technician بنجاح، نرجع نجيب الـ orders تاني
-        if (state is UpdateMechanicSuccessState) {
-          context.read<OrderCubit>().intend(event: GetAllOrdersIntend());
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: const Text('Technician assigned successfully'),
-              backgroundColor: AppThemeDark.greenColor,
-            ),
-          );
-        }
-        if (state is OrderErrorState) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(state.message), backgroundColor: Colors.red),
-          );
-        }
-      },
+      listener: _handleOrderState,
       builder: (context, state) {
         if (state is GetAllOrdersSuccessState) {
-          allOrders = state.orders;
+          _allOrders = state.orders;
         }
 
         return Scaffold(
           backgroundColor: AppThemeDark.primaryColor,
-          appBar: AppBar(
-            backgroundColor: AppThemeDark.primaryColor,
-            elevation: 0,
-            title: Text(
-              'Order Management',
-              style: TextStyle(
-                color: AppThemeDark.textColor,
-                fontSize: context.fontLarge,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          body: state is OrderLoadingState && allOrders.isEmpty
+          appBar: _buildAppBar(context),
+          body: state is OrderLoadingState && _allOrders.isEmpty
               ? const Center(child: CircularProgressIndicator())
-              : SingleChildScrollView(
-                  child: Padding(
-                    padding: EdgeInsets.all(context.paddingMedium),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Status Filter
-                        SizedBox(
-                          height: 50,
-                          child: ListView.builder(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: statusFilter.length,
-                            itemBuilder: (context, index) {
-                              final status = statusFilter[index];
-                              final isSelected = selectedStatus == status;
-                              return Padding(
-                                padding: EdgeInsets.only(
-                                  right: context.paddingSmall,
-                                ),
-                                child: FilterChip(
-                                  label: Text(
-                                    status == 'All'
-                                        ? 'All'
-                                        : getStatusLabel(status),
-                                    style: TextStyle(
-                                      color: isSelected
-                                          ? Colors.white
-                                          : AppThemeDark.textColor,
-                                      fontSize: context.fontSmall,
-                                    ),
-                                  ),
-                                  backgroundColor: isSelected
-                                      ? AppThemeDark.pink
-                                      : AppThemeDark.itemColor,
-                                  onSelected: (_) {
-                                    setState(() {
-                                      selectedStatus = status;
-                                    });
-                                  },
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                        SizedBox(height: context.paddingMedium),
-                        // Orders List
-                        getFilteredOrders().isEmpty
-                            ? Center(
-                                child: Padding(
-                                  padding: EdgeInsets.only(
-                                    top: context.paddingMedium * 4,
-                                  ),
-                                  child: Text(
-                                    'No orders found',
-                                    style: TextStyle(
-                                      color: AppThemeDark.textColor,
-                                      fontSize: context.fontMedium,
-                                    ),
-                                  ),
-                                ),
-                              )
-                            : ListView.builder(
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                itemCount: getFilteredOrders().length,
-                                itemBuilder: (context, index) {
-                                  return _buildOrderCard(
-                                    context,
-                                    getFilteredOrders()[index],
-                                  );
-                                },
-                              ),
-                      ],
-                    ),
-                  ),
-                ),
+              : _buildContent(context, state),
         );
       },
     );
   }
 
-  Widget _buildOrderCard(BuildContext context, OrderEntity order) {
-    return GestureDetector(
-      onTap: () => _showOrderDetailsSheet(context, order),
-      child: Container(
-        margin: EdgeInsets.only(bottom: context.paddingMedium),
-        padding: EdgeInsets.all(context.paddingMedium),
-        decoration: BoxDecoration(
-          color: AppThemeDark.itemColor,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: AppThemeDark.pink.withOpacity(0.18),
-            width: 1,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 5),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Order ID and Status
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Text(
-                    'Order #${shortId(order.id)}...',
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: AppThemeDark.textColor,
-                      fontSize: context.fontMedium,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: context.paddingSmall,
-                    vertical: context.paddingSmall / 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: getStatusColor(order.status),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    getStatusLabel(order.status),
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: context.fontSmall,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: context.paddingSmall),
-            _buildInfoRow(context, 'Customer:', order.customer),
-            SizedBox(height: context.paddingSmall / 2),
-            _buildInfoRow(context, 'Technician:', order.mechanic),
-            SizedBox(height: context.paddingSmall / 2),
-            _buildInfoRow(context, 'Service:', order.type),
-            SizedBox(height: context.paddingMedium),
-            // Assign Technician Button
-            if (order.mechanic == 'Not Assigned')
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppThemeDark.pink,
-                    padding: EdgeInsets.symmetric(
-                      vertical: context.paddingSmall,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: () async {
-                    _showAssignTechnicianDialog(context, order);
-                    await context.read<RegisterCubit>().intend(
-                      GetUserByRoleIntend(),
-                      role: 'mechanic',
-                    );
-                  },
+  void _handleOrderState(BuildContext context, OrderCubitStates state) {
+    if (state is UpdateMechanicSuccessState) {
+      _loadOrders();
+      _showMessage(context, context.tr('technician_assigned_success'));
+    } else if (state is UpdateOrderSuccessState) {
+      _loadOrders();
+      _showMessage(context, 'Order status updated successfully');
+    } else if (state is OrderErrorState) {
+      _showMessage(context, state.message, isError: true);
+    }
+  }
 
-                  child: Text(
-                    'Assign Technician',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: context.fontSmall,
-                    ),
-                  ),
-                ),
-              ),
-          ],
+  Future<void> _decideRefund(OrderEntity order, {required bool accept}) async {
+    final confirmed = await showPremiumConfirmationDialog(
+      context: context,
+      title: accept
+          ? context.localizedText(
+              english: 'Issue this refund?',
+              arabic: 'تنفيذ عملية الاسترداد؟',
+            )
+          : context.localizedText(
+              english: 'Decline refund request?',
+              arabic: 'رفض طلب الاسترداد؟',
+            ),
+      message: accept
+          ? context.localizedText(
+              english:
+                  'A refund of \$${order.totalAmount.toStringAsFixed(2)} will be sent to the original payment method. This action cannot be undone.',
+              arabic:
+                  'سيتم رد مبلغ ${order.totalAmount.toStringAsFixed(2)} إلى وسيلة الدفع الأصلية. لا يمكن التراجع عن هذا الإجراء.',
+            )
+          : context.localizedText(
+              english:
+                  'This request will be marked as declined, and the customer will see the updated status.',
+              arabic:
+                  'سيتم رفض هذا الطلب وسيتمكن العميل من رؤية الحالة المحدثة.',
+            ),
+      confirmLabel: accept
+          ? context.localizedText(
+              english: 'Issue refund',
+              arabic: 'تنفيذ الاسترداد',
+            )
+          : context.localizedText(
+              english: 'Decline request',
+              arabic: 'رفض الطلب',
+            ),
+      cancelLabel: context.tr('cancel'),
+      icon: accept ? Icons.currency_exchange : Icons.money_off_csred_outlined,
+      accentColor: accept ? AppThemeDark.greenColor : AppThemeDark.redColor,
+    );
+    if (confirmed != true || !mounted || _processingRefundOrderId != null) {
+      return;
+    }
+
+    setState(() {
+      _processingRefundOrderId = order.id;
+      _processingRefundAction = accept ? 'accept' : 'decline';
+    });
+    try {
+      if (accept) {
+        await _refundDecisionApi.acceptRefund(orderId: order.id);
+      } else {
+        await _refundDecisionApi.declineRefund(orderId: order.id);
+      }
+      if (!mounted) return;
+      _loadOrders();
+      _showMessage(
+        context,
+        context.tr(
+          accept ? 'refund_accepted_success' : 'refund_declined_success',
         ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      _loadOrders();
+      _showMessage(context, error.toString(), isError: true);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _processingRefundOrderId = null;
+          _processingRefundAction = null;
+        });
+      }
+    }
+  }
+
+  void _showMessage(
+    BuildContext context,
+    String message, {
+    bool isError = false,
+  }) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError
+            ? AppThemeDark.redColor
+            : AppThemeDark.greenColor,
       ),
     );
   }
 
-  Widget _buildInfoRow(BuildContext context, String label, String value) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            color: AppThemeDark.textColor,
-            fontSize: context.fontSmall,
-          ),
+  PreferredSizeWidget _buildAppBar(BuildContext context) {
+    return AppBar(
+      backgroundColor: AppThemeDark.primaryColor,
+      elevation: 0,
+      title: Text(
+        context.tr('transactions_management'),
+        style: TextStyle(
+          color: AppThemeDark.textColor,
+          fontSize: 20,
+          fontWeight: FontWeight.bold,
         ),
-        Text(
-          value,
-          style: TextStyle(
-            color: AppThemeDark.textColor,
-            fontSize: context.fontSmall,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
+      ),
+      actions: [
+        IconButton(icon: const Icon(Icons.refresh), onPressed: _loadOrders),
       ],
     );
   }
 
-  void _showOrderDetailsSheet(BuildContext context, OrderEntity order) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: AppThemeDark.primaryColor,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
-      ),
-      builder: (context) {
-        return Padding(
-          padding: EdgeInsets.all(context.paddingMedium),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              SizedBox(height: context.paddingMedium),
-              Text(
-                'Order Details',
-                style: TextStyle(
-                  color: AppThemeDark.textColor,
-                  fontSize: context.fontMedium,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              SizedBox(height: context.paddingMedium),
-              _buildDetailRow(context, 'Order ID', '${shortId(order.id)}...'),
-              _buildDetailRow(context, 'Customer', order.customer),
-              _buildDetailRow(context, 'Technician', order.mechanic),
-              _buildDetailRow(context, 'Service', order.type),
-              _buildDetailRow(context, 'Status', getStatusLabel(order.status)),
-              _buildDetailRow(
-                context,
-                'Amount',
-                '\$${order.totalAmount.toStringAsFixed(2)}',
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+  Widget _buildContent(BuildContext context, OrderCubitStates state) {
+    if (state is OrderErrorState && _allOrders.isEmpty) {
+      return Center(
+        child: Text(
+          'Error: ${state.message}',
+          style: TextStyle(color: AppThemeDark.textColor),
+        ),
+      );
+    }
 
-  Widget _buildDetailRow(BuildContext context, String label, String value) {
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: context.paddingSmall),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: AppThemeDark.textColor,
-              fontSize: context.fontSmall,
-            ),
+          OrderManagementSummary(
+            totalRevenue: _totalRevenue,
+            paidRevenue: _paidRevenue,
           ),
-          Text(
-            value,
-            style: TextStyle(
-              color: AppThemeDark.textColor,
-              fontSize: context.fontSmall,
-              fontWeight: FontWeight.w500,
+          const SizedBox(height: 16),
+          OrderManagementFilters(
+            filterOptions: _filterOptions,
+            selectedFilter: _selectedFilter,
+            refundRequestCount: _allOrders
+                .where((order) => order.isRefundRequestPending)
+                .length,
+            onSearchChanged: (value) {
+              setState(() => _searchQuery = value);
+            },
+            onFilterSelected: (filter) {
+              setState(() => _selectedFilter = filter);
+            },
+          ),
+          const SizedBox(height: 16),
+          OrderTransactionsList(
+            orders: _filteredOrders,
+            onAcceptRefund: (order) => _decideRefund(order, accept: true),
+            onDeclineRefund: (order) => _decideRefund(order, accept: false),
+            processingRefundOrderId: _processingRefundOrderId,
+            processingRefundAction: _processingRefundAction,
+            onOrderTap: (order) => showOrderTransactionDetailsSheet(
+              context,
+              order: order,
+              getStatusColor: _getStatusColor,
+              getPaymentStatusColor: _getPaymentStatusColor,
             ),
+            getStatusColor: _getStatusColor,
+            getPaymentStatusColor: _getPaymentStatusColor,
           ),
         ],
       ),
     );
-  }
-
-  void _showAssignTechnicianDialog(BuildContext context, OrderEntity order) {
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          backgroundColor: AppThemeDark.primaryColor,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(
-              color: AppThemeDark.pink.withOpacity(0.18),
-              width: 1,
-            ),
-          ),
-          title: Text(
-            'Assign Technician',
-            style: TextStyle(
-              color: AppThemeDark.textColor,
-              fontSize: context.fontMedium,
-            ),
-          ),
-          content: BlocConsumer<RegisterCubit, RegisterCubitStates>(
-            listener: (BuildContext context, RegisterCubitStates state) {
-              if (state is GetUsersByRoleSuccess) {
-                technicians = state.data ?? [];
-              }
-            },
-            builder: (BuildContext context, RegisterCubitStates state) {
-              if (state is RegisterCubitLoading) {
-                return Center(child: const CircularProgressIndicator());
-              } else if (state is RegisterCubitError) {
-                return Center(child: Text('Error Fetching Technicians'));
-              } else {
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: technicians.map((tech) {
-                    return Padding(
-                      padding: EdgeInsets.symmetric(
-                        vertical: context.paddingSmall / 2,
-                      ),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppThemeDark.pink,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                          onPressed: () {
-                            Navigator.pop(context);
-                            // بيبعت الـ order.id والـ tech name للـ Cubit
-                            context.read<OrderCubit>().intend(
-                              event: UpdateMechanicIntend(),
-                              orderId: order.id,
-                              mechanicEmail: tech.email,
-                            );
-                          },
-                          child: Text(
-                            tech.userName,
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: context.fontSmall,
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                );
-              }
-            },
-          ),
-        );
-      },
-    );
-  }
-
-  String shortId(String id) {
-    if (id.length <= 8) return id;
-    return '${id.substring(0, 8)}...';
   }
 }

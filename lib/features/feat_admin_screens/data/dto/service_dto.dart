@@ -9,6 +9,7 @@ class ServiceDTO {
   final String? imageUrl;
   final bool? isActive;
   final String? description;
+  final String? vehicleType;
 
   ServiceDTO({
     required this.id,
@@ -17,6 +18,7 @@ class ServiceDTO {
     required this.imageUrl,
     required this.isActive,
     required this.description,
+    this.vehicleType = 'any',
   });
 
   factory ServiceDTO.fromJson(Map<String, dynamic> json) {
@@ -27,6 +29,7 @@ class ServiceDTO {
       imageUrl: json['imageUrl'] ?? '',
       isActive: json['isActive'] ?? true,
       description: json['description'] ?? '',
+      vehicleType: json['vehicle_type'] ?? json['vehicleType'] ?? 'any',
     );
   }
 
@@ -38,6 +41,7 @@ class ServiceDTO {
       'imageUrl': imageUrl,
       'isActive': isActive,
       'description': description,
+      'vehicle_type': vehicleType ?? 'any',
     };
   }
 
@@ -48,6 +52,7 @@ class ServiceDTO {
     String? imageUrl,
     bool? isActive,
     String? description,
+    String? vehicleType,
   }) {
     return ServiceDTO(
       id: id ?? this.id,
@@ -56,6 +61,7 @@ class ServiceDTO {
       imageUrl: imageUrl ?? this.imageUrl,
       isActive: isActive ?? this.isActive,
       description: description ?? this.description,
+      vehicleType: vehicleType ?? this.vehicleType,
     );
   }
 
@@ -67,6 +73,7 @@ class ServiceDTO {
       imageUrl: imageUrl ?? '',
       isActive: isActive ?? true,
       description: description ?? '',
+      vehicleType: vehicleType ?? 'any',
     );
   }
 }

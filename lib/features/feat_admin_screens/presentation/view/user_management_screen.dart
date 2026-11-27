@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:motory_project/core/constant/app_theme.dart';
+import 'package:motory_project/core/constant/user_roles.dart';
 import 'package:motory_project/core/extension/responsive_extension.dart';
 import 'package:motory_project/features/register_feature/data/DTO/register_dto.dart';
 import 'package:motory_project/features/register_feature/domain/Entity/register_user_entity.dart';
 import 'package:motory_project/features/register_feature/presentation/view_model/register_cubit.dart';
 import 'package:motory_project/features/register_feature/presentation/view_model/register_cubit_states.dart';
+import 'package:motory_project/features/feat_admin_screens/presentation/view/widget/user_management/user_management_add_user_fields.dart';
+import 'package:motory_project/features/feat_admin_screens/presentation/view/widget/user_management/user_management_filter_bar.dart';
+import 'package:motory_project/features/feat_admin_screens/presentation/view/widget/user_management/user_management_user_card.dart';
 
 class UserManagementScreen extends StatefulWidget {
   const UserManagementScreen({super.key});
@@ -15,7 +19,14 @@ class UserManagementScreen extends StatefulWidget {
 }
 
 class _UserManagementScreenState extends State<UserManagementScreen> {
-  final List<String> roleFilters = ['All', 'admin', 'mechanic', 'customer'];
+  final List<String> roleFilters = [
+    'All',
+    UserRoles.admin,
+    UserRoles.mechanic,
+    UserRoles.customer,
+    UserRoles.customerService,
+    UserRoles.roadsideWorker,
+  ];
 
   @override
   void initState() {
@@ -27,12 +38,16 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
 
   String roleLabel(String role) {
     switch (role) {
-      case 'admin':
+      case UserRoles.admin:
         return 'Admin';
-      case 'mechanic':
+      case UserRoles.mechanic:
         return 'Mechanic';
-      case 'customer':
+      case UserRoles.customer:
         return 'Customer';
+      case UserRoles.customerService:
+        return 'Customer Service';
+      case UserRoles.roadsideWorker:
+        return 'Roadside Worker';
       default:
         return role;
     }
@@ -56,6 +71,13 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
               backgroundColor: AppThemeDark.greenColor,
             ),
           );
+        } else if (state is UserActionSuccess) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(state.message),
+              backgroundColor: AppThemeDark.greenColor,
+            ),
+          );
         } else if (state is RegisterCubitError) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(state.message), backgroundColor: Colors.red),
@@ -64,6 +86,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
       },
       builder: (context, state) {
         final cubit = context.watch<RegisterCubit>();
+        final visibleUsers = cubit.users;
 
         return Scaffold(
           backgroundColor: AppThemeDark.primaryColor,
@@ -109,52 +132,26 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Role Filter
-                        SizedBox(
-                          height: 50,
-                          child: ListView.builder(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: roleFilters.length,
-                            itemBuilder: (context, index) {
-                              final role = roleFilters[index];
-                              final isSelected = cubit.currentFilter == role;
-                              return Padding(
-                                padding: EdgeInsets.only(
-                                  right: context.paddingSmall,
-                                ),
-                                child: FilterChip(
-                                  label: Text(
-                                    role == 'All' ? 'All' : roleLabel(role),
-                                    style: TextStyle(
-                                      color: isSelected
-                                          ? Colors.white
-                                          : AppThemeDark.textColor,
-                                      fontSize: context.fontSmall,
-                                    ),
-                                  ),
-                                  backgroundColor: isSelected
-                                      ? AppThemeDark.pink
-                                      : AppThemeDark.itemColor,
-                                  onSelected: (_) {
-                                    if (role == 'All') {
-                                      context.read<RegisterCubit>().intend(
-                                        GetAllUserIntend(),
-                                      );
-                                    } else {
-                                      context.read<RegisterCubit>().intend(
-                                        GetUserByRoleIntend(),
-                                        role: role,
-                                      );
-                                    }
-                                  },
-                                ),
+                        UserManagementFilterBar(
+                          roles: roleFilters,
+                          selectedRole: cubit.currentFilter,
+                          roleLabel: roleLabel,
+                          onRoleSelected: (role) {
+                            if (role == 'All') {
+                              context.read<RegisterCubit>().intend(
+                                GetAllUserIntend(),
                               );
-                            },
-                          ),
+                            } else {
+                              context.read<RegisterCubit>().intend(
+                                GetUserByRoleIntend(),
+                                role: role,
+                              );
+                            }
+                          },
                         ),
                         SizedBox(height: context.paddingMedium),
                         // Users List
-                        cubit.users.isEmpty
+                        visibleUsers.isEmpty
                             ? Center(
                                 child: Padding(
                                   padding: EdgeInsets.only(
@@ -172,11 +169,22 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                             : ListView.builder(
                                 shrinkWrap: true,
                                 physics: const NeverScrollableScrollPhysics(),
-                                itemCount: cubit.users.length,
+                                itemCount: visibleUsers.length,
                                 itemBuilder: (context, index) {
-                                  return _buildUserCard(
-                                    context,
-                                    cubit.users[index],
+                                  final user = visibleUsers[index];
+                                  return UserManagementUserCard(
+                                    user: user,
+                                    roleLabel: roleLabel,
+                                    onToggleAdmin: () =>
+                                        _toggleAdminRole(context, user),
+                                    onToggleRoadsideWorker: () =>
+                                        _toggleRoadsideWorkerRole(
+                                          context,
+                                          user,
+                                        ),
+                                    onToggleBan: () =>
+                                        _toggleBanUser(context, user),
+                                    onDelete: () => _deleteUser(context, user),
                                   );
                                 },
                               ),
@@ -189,114 +197,177 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     );
   }
 
-  Widget _buildUserCard(BuildContext context, RegisterUserEntity user) {
-    return Container(
-      margin: EdgeInsets.only(bottom: context.paddingMedium),
-      padding: EdgeInsets.all(context.paddingMedium),
-      decoration: BoxDecoration(
-        color: AppThemeDark.itemColor,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppThemeDark.pink.withOpacity(0.18),
-          width: 1,
+  void _toggleBanUser(BuildContext context, RegisterUserEntity user) {
+    if (user.isBaned) {
+      _showUserActionDialog(
+        context,
+        user,
+        title: 'Unban User',
+        message: 'Allow ${user.userName} to use the application again?',
+        confirmLabel: 'Unban',
+        onConfirmed: () => context.read<RegisterCubit>().intend(
+          UpdateBanIntend(),
+          id: user.id,
+          banReason: '',
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 5),
+      );
+      return;
+    }
+
+    final reasonController = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppThemeDark.primaryColor,
+        title: Text(
+          'Ban ${user.userName}',
+          style: TextStyle(color: AppThemeDark.textColor),
+        ),
+        content: TextField(
+          controller: reasonController,
+          maxLines: 4,
+          autofocus: true,
+          style: TextStyle(color: AppThemeDark.textColor),
+          decoration: InputDecoration(
+            hintText: 'Explain the reason for the ban',
+            hintStyle: TextStyle(
+              color: AppThemeDark.textColor.withOpacity(0.6),
+            ),
+            filled: true,
+            fillColor: AppThemeDark.itemColor,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(
+              'Cancel',
+              style: TextStyle(color: AppThemeDark.textColor),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final reason = reasonController.text.trim();
+              if (reason.isEmpty) return;
+              FocusScope.of(dialogContext).unfocus();
+              Navigator.pop(dialogContext);
+              context.read<RegisterCubit>().intend(
+                UpdateBanIntend(),
+                id: user.id,
+                banReason: reason,
+              );
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppThemeDark.redColor,
+            ),
+            child: const Text('Ban'),
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      user.userName,
-                      style: TextStyle(
-                        color: AppThemeDark.textColor,
-                        fontSize: context.fontMedium,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    SizedBox(height: context.paddingSmall / 2),
-                    Text(
-                      user.email,
-                      style: TextStyle(
-                        color: AppThemeDark.textColor.withOpacity(0.7),
-                        fontSize: context.fontSmall,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: context.paddingSmall,
-                  vertical: context.paddingSmall / 2,
-                ),
-                decoration: BoxDecoration(
-                  color: user.role == 'admin'
-                      ? AppThemeDark.pink
-                      : AppThemeDark.focusAndButtonColor,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  roleLabel(user.role),
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: context.fontSmall,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
+    ).then((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        reasonController.dispose();
+      });
+    });
+  }
+
+  void _deleteUser(BuildContext context, RegisterUserEntity user) {
+    _showUserActionDialog(
+      context,
+      user,
+      title: 'Delete User',
+      message: 'Remove ${user.userName} from this list?',
+      confirmLabel: 'Delete',
+      onConfirmed: () =>
+          context.read<RegisterCubit>().intend(DeleteUserIntend(), id: user.id),
+    );
+  }
+
+  void _showUserActionDialog(
+    BuildContext context,
+    RegisterUserEntity user, {
+    required String title,
+    required String message,
+    required String confirmLabel,
+    required VoidCallback onConfirmed,
+  }) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: AppThemeDark.primaryColor,
+          title: Text(title, style: TextStyle(color: AppThemeDark.textColor)),
+          content: Text(
+            message,
+            style: TextStyle(color: AppThemeDark.textColor.withOpacity(0.7)),
           ),
-          SizedBox(height: context.paddingMedium),
-          Row(
-            children: [
-              Expanded(
-                child: SizedBox(
-                  height: 40,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: user.role == 'admin'
-                          ? AppThemeDark.redColor
-                          : AppThemeDark.pink,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    onPressed: () {
-                      _toggleAdminRole(context, user);
-                    },
-                    child: Text(
-                      user.role == 'admin' ? 'Remove Admin' : 'Make Admin',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: context.fontSmall,
-                      ),
-                    ),
-                  ),
-                ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(
+                'Cancel',
+                style: TextStyle(color: AppThemeDark.textColor),
               ),
-            ],
-          ),
-        ],
-      ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppThemeDark.redColor,
+              ),
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                onConfirmed();
+              },
+              child: Text(confirmLabel),
+            ),
+          ],
+        );
+      },
     );
   }
 
   void _toggleAdminRole(BuildContext context, RegisterUserEntity user) {
-    final newRole = user.role == 'admin' ? 'customer' : 'admin';
+    final isAdmin = user.role == UserRoles.admin;
+    _confirmRoleChange(
+      context,
+      user,
+      newRole: isAdmin ? UserRoles.customer : UserRoles.admin,
+      title: isAdmin ? 'Remove Admin Role' : 'Make Admin',
+      message: isAdmin
+          ? 'Are you sure you want to remove admin rights from ${user.userName}?'
+          : 'Are you sure you want to make ${user.userName} an admin?',
+      confirmColor: isAdmin ? AppThemeDark.redColor : AppThemeDark.pink,
+    );
+  }
 
+  void _toggleRoadsideWorkerRole(
+    BuildContext context,
+    RegisterUserEntity user,
+  ) {
+    final isRoadsideWorker = user.role == UserRoles.roadsideWorker;
+    _confirmRoleChange(
+      context,
+      user,
+      newRole: isRoadsideWorker ? UserRoles.customer : UserRoles.roadsideWorker,
+      title: isRoadsideWorker
+          ? 'Remove Roadside Worker Role'
+          : 'Make Roadside Worker',
+      message: isRoadsideWorker
+          ? 'Remove the roadside worker role from ${user.userName}?'
+          : 'Assign the roadside worker role to ${user.userName}?',
+      confirmColor: isRoadsideWorker
+          ? AppThemeDark.redColor
+          : AppThemeDark.focusAndButtonColor,
+    );
+  }
+
+  void _confirmRoleChange(
+    BuildContext context,
+    RegisterUserEntity user, {
+    required String newRole,
+    required String title,
+    required String message,
+    required Color confirmColor,
+  }) {
     showDialog(
       context: context,
       builder: (dialogContext) {
@@ -310,16 +381,14 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
             ),
           ),
           title: Text(
-            user.role == 'admin' ? 'Remove Admin Role' : 'Make Admin',
+            title,
             style: TextStyle(
               color: AppThemeDark.textColor,
               fontSize: context.fontMedium,
             ),
           ),
           content: Text(
-            user.role == 'admin'
-                ? 'Are you sure you want to remove admin rights from ${user.userName}?'
-                : 'Are you sure you want to make ${user.userName} an admin?',
+            message,
             style: TextStyle(
               color: AppThemeDark.textColor.withOpacity(0.7),
               fontSize: context.fontSmall,
@@ -331,16 +400,14 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
               child: Text(
                 'Cancel',
                 style: TextStyle(
-                  color: Colors.grey,
+                  color: AppThemeDark.textColor.withOpacity(0.7),
                   fontSize: context.fontSmall,
                 ),
               ),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: user.role == 'admin'
-                    ? AppThemeDark.redColor
-                    : AppThemeDark.pink,
+                backgroundColor: confirmColor,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
@@ -371,7 +438,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     final nameController = TextEditingController();
     final emailController = TextEditingController();
     final passwordController = TextEditingController();
-    String selectedRole = 'mechanic';
+    String selectedRole = UserRoles.mechanic;
 
     showDialog(
       context: context,
@@ -395,158 +462,16 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                 ),
               ),
               content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                      controller: nameController,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: context.fontSmall,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'Full Name',
-                        hintStyle: TextStyle(
-                          color: AppThemeDark.textColor.withOpacity(0.65),
-                          fontSize: context.fontSmall,
-                        ),
-                        filled: true,
-                        fillColor: AppThemeDark.itemColor,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(
-                            color: AppThemeDark.pink.withOpacity(0.18),
-                          ),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(
-                            color: AppThemeDark.pink.withOpacity(0.18),
-                          ),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(color: AppThemeDark.pink),
-                        ),
-                      ),
-                    ),
-                    SizedBox(height: context.paddingMedium),
-                    TextField(
-                      controller: emailController,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: context.fontSmall,
-                      ),
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: InputDecoration(
-                        hintText: 'Email Address',
-                        hintStyle: TextStyle(
-                          color: Colors.grey,
-                          fontSize: context.fontSmall,
-                        ),
-                        filled: true,
-                        fillColor: const Color(0xFF0A0A18),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: const BorderSide(
-                            color: Color(0xFF2A2A4A),
-                          ),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: const BorderSide(
-                            color: Color(0xFF2A2A4A),
-                          ),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: const BorderSide(
-                            color: Color(0xFF4F6EF7),
-                          ),
-                        ),
-                      ),
-                    ),
-                    SizedBox(height: context.paddingMedium),
-                    TextField(
-                      controller: passwordController,
-                      obscureText: true,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: context.fontSmall,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'Password',
-                        hintStyle: TextStyle(
-                          color: Colors.grey,
-                          fontSize: context.fontSmall,
-                        ),
-                        filled: true,
-                        fillColor: const Color(0xFF0A0A18),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: const BorderSide(
-                            color: Color(0xFF2A2A4A),
-                          ),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: const BorderSide(
-                            color: Color(0xFF2A2A4A),
-                          ),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: const BorderSide(
-                            color: Color(0xFF4F6EF7),
-                          ),
-                        ),
-                      ),
-                    ),
-                    SizedBox(height: context.paddingMedium),
-                    Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: context.paddingSmall,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppThemeDark.itemColor,
-                        border: Border.all(
-                          color: AppThemeDark.pink.withOpacity(0.18),
-                        ),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: DropdownButton<String>(
-                        value: selectedRole,
-                        dropdownColor: AppThemeDark.secondaryColor,
-                        isExpanded: true,
-                        underline: const SizedBox(),
-                        style: TextStyle(
-                          color: AppThemeDark.textColor,
-                          fontSize: context.fontSmall,
-                        ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'mechanic',
-                            child: Text('Mechanic'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'admin',
-                            child: Text('Admin'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'customer',
-                            child: Text('Customer'),
-                          ),
-                        ],
-                        onChanged: (value) {
-                          if (value != null) {
-                            setDialogState(() {
-                              selectedRole = value;
-                            });
-                          }
-                        },
-                      ),
-                    ),
-                  ],
+                child: UserManagementAddUserFields(
+                  nameController: nameController,
+                  emailController: emailController,
+                  passwordController: passwordController,
+                  selectedRole: selectedRole,
+                  onRoleChanged: (value) {
+                    setDialogState(() {
+                      selectedRole = value;
+                    });
+                  },
                 ),
               ),
               actions: [
@@ -555,7 +480,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                   child: Text(
                     'Cancel',
                     style: TextStyle(
-                      color: Colors.grey,
+                      color: AppThemeDark.textColor.withOpacity(0.7),
                       fontSize: context.fontSmall,
                     ),
                   ),

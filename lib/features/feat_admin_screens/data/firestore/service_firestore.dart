@@ -28,7 +28,9 @@ class ServiceFirestore {
   Future<ServiceNetworkResult<List<ServiceDTO>>> getAllServices() async {
     try {
       final snapshot = await getCollection().get();
-      final services = snapshot.docs.map((doc) => doc.data()).toList();
+      final services = snapshot.docs
+          .map((doc) => doc.data().copyWith(id: doc.id))
+          .toList();
       return ServiceSuccess<List<ServiceDTO>>(services);
     } on Exception catch (e) {
       return ServiceError<List<ServiceDTO>>(e.toString());

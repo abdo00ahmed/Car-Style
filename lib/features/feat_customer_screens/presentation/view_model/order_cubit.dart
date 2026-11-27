@@ -12,6 +12,7 @@ import 'package:motory_project/features/feat_customer_screens/domain/order_use_c
 import 'package:motory_project/features/feat_customer_screens/presentation/view_model/order_cubit_states.dart';
 import 'package:motory_project/features/feat_notification/data/api/send_notification_request_api.dart';
 import 'package:motory_project/features/register_feature/data/DTO/register_dto.dart';
+import 'package:motory_project/features/register_feature/data/firebase/register_firebase.dart';
 
 @injectable
 class OrderCubit extends Cubit<OrderCubitStates> {
@@ -21,7 +22,6 @@ class OrderCubit extends Cubit<OrderCubitStates> {
   UpdateOrderUseCase updateOrderUseCase;
   UpdateMechanicUseCase updateMechanicUseCase;
   SendNotificationRequestApi sendNotificationRequestApi;
-
   OrderCubit(
     this.addOrderUseCase,
     this.cancelOrderUseCase,
@@ -39,6 +39,18 @@ class OrderCubit extends Cubit<OrderCubitStates> {
     String? newStatus,
     List<OrderEntity>? orders,
     String? mechanicEmail,
+    String? paymentMethod,
+    String? paymentStatus,
+    String? transactionId,
+    String? vehicle,
+    String? vehicleType,
+    String? carName,
+    String? carModel,
+    String? address,
+    String? phone,
+    String? notes,
+    List<OrderItemEntity>? items,
+    List<String>? servicesIds,
   }) async {
     final email = FirebaseAuth.instance.currentUser?.email ?? '';
 
@@ -71,7 +83,35 @@ class OrderCubit extends Cubit<OrderCubitStates> {
     } else if (event is AddOrderIntend) {
       emit(OrderLoadingState());
       try {
-        final dto = createOrderDTO(totalAmount: price, type: type);
+        String customerName =
+            FirebaseAuth.instance.currentUser?.displayName ?? '';
+        if (customerName.isEmpty) {
+          final uid = FirebaseAuth.instance.currentUser?.uid;
+          if (uid != null) {
+            try {
+              final userDto = await FirebaseFirestoreDatabase.getUserById(uid);
+              customerName = userDto.userName ?? '';
+            } catch (e) {
+              // ignore
+            }
+          }
+        }
+        final dto = createOrderDTO(
+          totalAmount: price,
+          type: type,
+          customerName: customerName,
+          paymentMethod: paymentMethod,
+          paymentStatus: paymentStatus,
+          transactionId: transactionId,
+          vehicle: vehicleType ?? vehicle,
+          carName: carName,
+          carModel: carModel,
+          address: address,
+          phone: phone,
+          notes: notes,
+          items: items,
+          servicesIds: servicesIds,
+        );
         final addedOrder = await addOrderUseCase.execute(dto);
         await _notifyAdminsAboutNewOrder(addedOrder);
         emit(AddOrderSuccessState(order: addedOrder));
@@ -166,9 +206,25 @@ class OrderCubit extends Cubit<OrderCubitStates> {
     return orders.where((order) => order.status == 'completed').toList();
   }
 
-  OrderDTO createOrderDTO({double? totalAmount, String? type}) {
+  OrderDTO createOrderDTO({
+    double? totalAmount,
+    String? type,
+    String? customerName,
+    String? paymentMethod,
+    String? paymentStatus,
+    String? transactionId,
+    String? vehicle,
+    String? carName,
+    String? carModel,
+    String? address,
+    String? phone,
+    String? notes,
+    List<OrderItemEntity>? items,
+    List<String>? servicesIds,
+  }) {
     final email = FirebaseAuth.instance.currentUser?.email;
-    final customer = FirebaseAuth.instance.currentUser?.displayName ?? '';
+    final customer =
+        customerName ?? FirebaseAuth.instance.currentUser?.displayName ?? '';
 
     return OrderDTO(
       customer: customer,
@@ -178,6 +234,22 @@ class OrderCubit extends Cubit<OrderCubitStates> {
       status: 'pending',
       totalAmount: totalAmount ?? 0.0,
       type: type ?? 'oil changing',
+      paymentMethod: paymentMethod ?? 'Credit Card',
+      paymentStatus: paymentStatus ?? 'Paid',
+      transactionId: transactionId ?? '',
+      vehicle: vehicle ?? '',
+      carName: carName ?? '',
+      carModel: carModel ?? '',
+      address: address ?? '',
+      phone: phone ?? '',
+      notes: notes ?? '',
+      createdAt: DateTime.now().toIso8601String(),
+      items: items ?? [],
+      serviceIdDTOs:
+          servicesIds
+              ?.map((serviceId) => ServiceIdDTO(serviceId: serviceId))
+              .toList() ??
+          [],
     );
   }
 

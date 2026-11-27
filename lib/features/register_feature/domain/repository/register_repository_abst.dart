@@ -5,5 +5,11 @@ abstract class RegisterRepositoryAbst {
   Future<RegisterUserEntity> registerUserRepo(RegisterUserDTO registerUserDTO);
   Future<List<RegisterUserEntity>> getAllUsers();
   Future<List<RegisterUserEntity>> getUsersByRole(String role);
+  Stream<List<RegisterUserEntity>> watchAllUsers();
+  Stream<List<RegisterUserEntity>> watchUsersByRole(String role);
   Future<RegisterUserEntity> updateUserRole(String id, String newRole);
+  Future<RegisterUserEntity> updateUserBan(String id, String banReason);
+  Future<RegisterUserEntity> deleteUser(String id);
+  Future<bool> sendUserEmail();
+  Future<bool> confirmUserEmail();
 }

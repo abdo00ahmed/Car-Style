@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:injectable/injectable.dart';
+import 'package:motory_project/core/constant/user_roles.dart';
 import 'package:motory_project/features/register_feature/data/DTO/register_dto.dart';
 import 'package:motory_project/features/register_feature/network/register_states.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -33,14 +35,33 @@ class FirebaseFirestoreDatabase {
     RegisterUserDTO user,
   ) async {
     try {
-      final credential = await FirebaseAuth.instance
-          .createUserWithEmailAndPassword(
-            email: user.email ?? "",
-            password: user.password ?? "",
-          );
-      final updatedUser = user.copyWith(id: credential.user?.uid);
-      addUser(updatedUser);
-      return RegisterSucces(data: updatedUser);
+      final isAdminCreatingUser = await _isCurrentUserAdmin();
+      final auth = isAdminCreatingUser
+          ? await _getAdminUserCreationAuth()
+          : FirebaseAuth.instance;
+
+      try {
+        final credential = await auth.createUserWithEmailAndPassword(
+          email: user.email ?? '',
+          password: user.password ?? '',
+        );
+        final createdUser = credential.user;
+        if (createdUser == null) {
+          throw StateError('Firebase did not return the created user.');
+        }
+
+        final updatedUser = user.copyWith(id: createdUser.uid);
+        if (isAdminCreatingUser) {
+          await createdUser.sendEmailVerification();
+        } else {
+          await sendUserEmail();
+        }
+        await addUser(updatedUser);
+        print('User created with ID: ${createdUser.uid}');
+        return RegisterSucces(data: updatedUser);
+      } finally {
+        if (isAdminCreatingUser) await auth.signOut();
+      }
     } on FirebaseAuthException catch (e) {
       if (e.code == 'weak-password') {
         return RegisterError("weak-password");
@@ -52,6 +73,34 @@ class FirebaseFirestoreDatabase {
       return RegisterError("An unexpected error occurred: ${e.toString()}");
     }
     return RegisterError("An unexpected error occurred");
+  }
+
+  Future<bool> _isCurrentUserAdmin() async {
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser == null) return false;
+
+    final userSnapshot = await FirebaseFirestore.instance
+        .collection(RegisterUserDTO.collection)
+        .doc(currentUser.uid)
+        .get();
+    return userSnapshot.data()?['role'] == UserRoles.admin;
+  }
+
+  Future<FirebaseAuth> _getAdminUserCreationAuth() async {
+    const appName = 'motory-admin-user-creation';
+    FirebaseApp? secondaryApp;
+    for (final app in Firebase.apps) {
+      if (app.name == appName) {
+        secondaryApp = app;
+        break;
+      }
+    }
+
+    secondaryApp ??= await Firebase.initializeApp(
+      name: appName,
+      options: Firebase.app().options,
+    );
+    return FirebaseAuth.instanceFor(app: secondaryApp);
   }
 
   static Future<RegisterUserDTO> updateUserSubscriptionInfoProEdition(
@@ -147,6 +196,12 @@ class FirebaseFirestoreDatabase {
     }
   }
 
+  Stream<List<RegisterUserDTO>> watchAllUsers() {
+    return _getCollection().snapshots().map(
+      (snapshot) => snapshot.docs.map((doc) => doc.data()).toList(),
+    );
+  }
+
   Future<RegisterStates<List<RegisterUserDTO>>> getUsersByRole(
     String role,
   ) async {
@@ -161,6 +216,13 @@ class FirebaseFirestoreDatabase {
     }
   }
 
+  Stream<List<RegisterUserDTO>> watchUsersByRole(String role) {
+    return _getCollection()
+        .where('role', isEqualTo: role)
+        .snapshots()
+        .map((snapshot) => snapshot.docs.map((doc) => doc.data()).toList());
+  }
+
   Future<RegisterStates<RegisterUserDTO>> updateUserRole(
     String id,
     String newRole,
@@ -173,6 +235,65 @@ class FirebaseFirestoreDatabase {
       return RegisterSucces<RegisterUserDTO>(data: updatedUser.data()!);
     } on Exception catch (e) {
       return RegisterError<RegisterUserDTO>(e.toString());
+    }
+  }
+
+  Future<RegisterStates<RegisterUserDTO>> updateUserBan(
+    String id,
+    String banReason,
+  ) async {
+    try {
+      await _getCollection().doc(id).update({
+        'banReason': banReason,
+        'isBaned': banReason.trim().isNotEmpty,
+      });
+      final updatedUser = await _getCollection().doc(id).get();
+      return RegisterSucces<RegisterUserDTO>(data: updatedUser.data()!);
+    } on Exception catch (e) {
+      return RegisterError<RegisterUserDTO>(e.toString());
+    }
+  }
+
+  Future<RegisterStates<RegisterUserDTO>> deleteUser(String id) async {
+    try {
+      final user = await _getCollection().doc(id).get();
+      if (!user.exists) {
+        return RegisterError<RegisterUserDTO>('User document not found');
+      }
+      await _getCollection().doc(id).delete();
+      return RegisterSucces<RegisterUserDTO>(data: user.data()!);
+    } on Exception catch (e) {
+      return RegisterError<RegisterUserDTO>(e.toString());
+    }
+  }
+
+  Future<RegisterStates<bool>> sendUserEmail() async {
+    try {
+      final User? currentUser = FirebaseAuth.instance.currentUser;
+      if (currentUser == null) {
+        return RegisterError<bool>('No signed-in user to verify');
+      }
+      await currentUser.sendEmailVerification();
+      return RegisterSucces<bool>(data: true);
+    } on FirebaseAuthException catch (e) {
+      return RegisterError<bool>(e.message ?? "An error occurred");
+    }
+  }
+
+  Future<RegisterStates<bool>> confirmUserEmail() async {
+    try {
+      final User? currentUser = FirebaseAuth.instance.currentUser;
+      await currentUser?.reload();
+      if (currentUser?.emailVerified ?? false) {
+        await _getCollection().doc(currentUser?.uid).update({
+          'isVerified': true,
+        });
+        return RegisterSucces<bool>(data: true);
+      } else {
+        return RegisterError<bool>("Email not verified yet");
+      }
+    } on FirebaseAuthException catch (e) {
+      return RegisterError<bool>(e.message ?? "An error occurred");
     }
   }
 }

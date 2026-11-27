@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-// theme colors are read from ThemeCubit state in the builder
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:motory_project/core/theme/theme_cubit.dart';
-
+import 'package:motory_project/features/feat_admin_screens/presentation/view/admin_customer_service_management_screen.dart';
+import 'package:motory_project/features/feat_admin_screens/presentation/view/admin_home_screen.dart';
 import 'package:motory_project/features/feat_admin_screens/presentation/view/order_management_screen.dart';
 import 'package:motory_project/features/feat_admin_screens/presentation/view/service_management_screen.dart';
 import 'package:motory_project/features/feat_admin_screens/presentation/view/user_management_screen.dart';
+import 'package:motory_project/features/feat_admin_screens/presentation/view/vehicle_management_screen.dart';
+import 'package:motory_project/features/feat_admin_screens/presentation/view/widget/admin_dashboard/admin_bottom_navigation.dart';
 import 'package:motory_project/features/feat_customer_screens/presentation/view/personal_information_screen.dart';
 
 class AdminDashboard extends StatefulWidget {
@@ -18,50 +18,48 @@ class AdminDashboard extends StatefulWidget {
 class _AdminDashboardState extends State<AdminDashboard> {
   int _selectedIndex = 0;
 
-  final List<Widget> _screens = [
-    const OrderManagementScreen(),
-    const ServiceManagementScreen(),
-    const UserManagementScreen(),
-    const PersonalInformationScreen(),
+  final List<Widget> _screens = const [
+    AdminHomeScreen(),
+    OrderManagementScreen(),
+    AdminCustomerServiceManagementScreen(),
+    ServiceManagementScreen(),
+    UserManagementScreen(),
+    VehicleManagementScreen(),
+    PersonalInformationScreen(),
   ];
 
-  final List<String> _titles = ['Orders', 'Services', 'Users', 'Profile'];
-  final List<IconData> _icons = [
-    Icons.shopping_bag,
+  final List<String> _titleKeys = [
+    'nav_home',
+    'nav_transactions',
+    'nav_support',
+    'nav_services',
+    'nav_users',
+    'Vehicles',
+    'nav_profile',
+  ];
+
+  final List<IconData> _icons = const [
+    Icons.home,
+    Icons.receipt_long,
+    Icons.support_agent,
     Icons.miscellaneous_services,
     Icons.people,
+    Icons.directions_car,
     Icons.person,
   ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: _screens[_selectedIndex],
-      bottomNavigationBar: BlocBuilder<ThemeCubit, bool>(
-        builder: (context, value) {
-          return BottomNavigationBar(
-            type: BottomNavigationBarType.fixed,
-            backgroundColor: value
-                ? const Color(0xFFFFFFFF)
-                : const Color(0xFF010116),
-            selectedItemColor: value
-                ? const Color(0xFF3561FF)
-                : const Color(0xFFE84D8A),
-            unselectedItemColor: Colors.grey,
-            currentIndex: _selectedIndex,
-            onTap: (index) {
-              setState(() {
-                _selectedIndex = index;
-              });
-            },
-            items: List.generate(
-              _titles.length,
-              (index) => BottomNavigationBarItem(
-                icon: Icon(_icons[index]),
-                label: _titles[index],
-              ),
-            ),
-          );
+      body: IndexedStack(index: _selectedIndex, children: _screens),
+      bottomNavigationBar: AdminBottomNavigation(
+        selectedIndex: _selectedIndex,
+        titleKeys: _titleKeys,
+        icons: _icons,
+        onTap: (index) {
+          setState(() {
+            _selectedIndex = index;
+          });
         },
       ),
     );

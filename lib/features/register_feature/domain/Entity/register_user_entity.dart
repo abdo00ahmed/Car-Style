@@ -6,6 +6,9 @@ class RegisterUserEntity {
   String id;
   String role;
   String fcmToken;
+  String banReason;
+  bool isBaned;
+  bool isVerified;
   RegisterUserEntity({
     required this.email,
     required this.id,
@@ -14,5 +17,8 @@ class RegisterUserEntity {
     required this.phone,
     this.role = "customer",
     this.fcmToken = "",
+    this.banReason = "",
+    this.isBaned = false,
+    this.isVerified = false,
   });
 }
